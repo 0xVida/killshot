@@ -138,8 +138,14 @@ export class ArenaEngine {
     tire: Awaited<ReturnType<typeof SceneLoader.LoadAssetContainerAsync>> | null;
   } = { bumper: null, tire: null };
   private charredCarMat: PBRMaterial | null = null;
-  private debrisWoodMat: PBRMaterial | null = null;
-  private debrisCushionMat: PBRMaterial | null = null;
+  private fireballs: Array<{
+    mesh: Mesh;
+    mat: StandardMaterial;
+    expiresAt: number;
+    maxLife: number;
+    startScale: number;
+    endScale: number;
+  }> = [];
   private streetRat: {
     root: TransformNode;
     state: 'wait' | 'run' | 'dead';
@@ -1650,30 +1656,17 @@ export class ArenaEngine {
 
         // Southeast house (idx === 3): scanty rusted/old furniture only
         if (idx === 3) {
-          if (bedSingleC) {
-            const bNode = placeProp(bedSingleC, 'dt_old_bed_3', cx + dir * 2.6, 3.6, cz - 2.6, 1.4, 0.9, 2.2, -dir * Math.PI / 2, 0, rustedBedMat, false, true);
-            this.registerReactProp(bNode, 'furniture', 95, 3.6, new Vector3(1.1, 0.45, 0.7), undefined, this.solidPropBounds.length - 1);
-          }
-          if (shortClosetC) {
-            const cNode = placeProp(shortClosetC, 'dt_old_cab_3', cx - dir * 1.0, 3.6, cz - 4.1, 1.2, 1.4, 0.7, 0, 0, oldCabMat, false, true);
-            this.registerReactProp(cNode, 'furniture', 90, 3.6, new Vector3(0.6, 0.7, 0.35), undefined, this.solidPropBounds.length - 1);
-          }
+          if (bedSingleC) placeProp(bedSingleC, 'dt_old_bed_3', cx + dir * 2.6, 3.6, cz - 2.6, 1.4, 0.9, 2.2, -dir * Math.PI / 2, 0, rustedBedMat, false, true);
+          if (shortClosetC) placeProp(shortClosetC, 'dt_old_cab_3', cx - dir * 1.0, 3.6, cz - 4.1, 1.2, 1.4, 0.7, 0, 0, oldCabMat, false, true);
           if (stoolC) this.registerMovable(placeProp(stoolC, 'dt_old_stool_3', cx + dir * 1.4, 0.02, cz + 1.4, 0.55, 0.65, 0.55, 0.4, 0, oldStoolMat), 0.02, 0);
           if (chair2C) this.registerMovable(placeProp(chair2C, 'dt_old_chair_3', cx + dir * 2.2, 0.02, cz - 1.8, 0.8, 0.9, 0.8, -0.5, 0, oldCartMat), 0.02, 0);
           return;
         }
 
-        const housePrefix = ['dt-nw', 'dt-ne', 'dt-sw', 'dt-se'][idx];
         // Ground floor: Living room & Kitchen/Dining (varied per house)
         if (carpet1C && idx !== 1) placeProp(carpet1C, `dt_rug1_${idx}`, cx + dir * 1.2, 0.02, cz, 3.8, 0.06, 3.0, 0);
-        if (couchLC && idx !== 2) {
-          const couchNode = placeProp(couchLC, `dt_couch_${idx}`, cx + dir * 1.6, 0.02, cz - 2.6, 2.6, 1.0, 2.2, 0, 0, undefined, false, true);
-          this.registerReactProp(couchNode, 'furniture', 100, 0.02, new Vector3(1.3, 0.5, 1.1), `${housePrefix}-sofa`, this.solidPropBounds.length - 1);
-        }
-        if (roundTblC && idx !== 1) {
-          const rtNode = placeProp(roundTblC, `dt_rtbl_${idx}`, cx + dir * 1.2, 0.02, cz - 0.8, 1.4, 0.65, 1.4, 0, 0, undefined, false, true);
-          this.registerReactProp(rtNode, 'furniture', 80, 0.02, new Vector3(0.7, 0.32, 0.7), undefined, this.solidPropBounds.length - 1);
-        }
+        if (couchLC && idx !== 2) placeProp(couchLC, `dt_couch_${idx}`, cx + dir * 1.6, 0.02, cz - 2.6, 2.6, 1.0, 2.2, 0, 0, undefined, false, true);
+        if (roundTblC && idx !== 1) placeProp(roundTblC, `dt_rtbl_${idx}`, cx + dir * 1.2, 0.02, cz - 0.8, 1.4, 0.65, 1.4, 0, 0, undefined, false, true);
         if (fireplaceC && idx === 0) placeProp(fireplaceC, `dt_fire_${idx}`, cx + dir * 1.4, 0.02, cz - 4.3, 1.8, 1.8, 0.7, 0, 0, undefined, false, true);
         if (lampFlC && idx !== 0) placeProp(lampFlC, `dt_lampfl_${idx}`, cx + dir * 3.8, 0.02, cz - 4.0, 0.6, 1.8, 0.6, 0);
         if (chandelierC && idx !== 2) placeProp(chandelierC, `dt_chand_${idx}`, cx + dir * 1.0, 2.7, cz, 1.2, 0.7, 1.2, 0);
@@ -1686,10 +1679,7 @@ export class ArenaEngine {
         if (ovenC && idx !== 2) placeProp(ovenC, `dt_oven_${idx}`, cx - dir * 0.2, 0.02, cz + 4.0, 1.0, 1.0, 0.8, Math.PI, 0, steelMat, false, true);
         if (kSinkC) placeProp(kSinkC, `dt_ksink_${idx}`, cx + dir * 1.0, 0.02, cz + 4.0, 1.1, 1.0, 0.8, Math.PI, 0, ceramicMat, false, true);
         if (kCabC && idx !== 1) placeProp(kCabC, `dt_kcab_${idx}`, cx + dir * 2.2, 0.02, cz + 4.0, 1.1, 1.0, 0.8, Math.PI, 0, undefined, false, true);
-        if (tableC) {
-          const tblNode = placeProp(tableC, `dt_table_${idx}`, cx + dir * 1.2, 0.02, cz + 1.8, 1.8, 0.8, 1.2, 0, 0, undefined, false, true);
-          this.registerReactProp(tblNode, 'furniture', 85, 0.02, new Vector3(0.9, 0.4, 0.6), undefined, this.solidPropBounds.length - 1);
-        }
+        if (tableC) placeProp(tableC, `dt_table_${idx}`, cx + dir * 1.2, 0.02, cz + 1.8, 1.8, 0.8, 1.2, 0, 0, undefined, false, true);
         if (idx === 0) {
           if (plateC) this.registerMovable(placeProp(plateC, `dt_plate_${idx}`, cx + dir * 1.2, 0.82, cz + 1.8, 0.28, 0.04, 0.28, 0), 0.02, 0);
           if (forkC) this.registerMovable(placeProp(forkC, `dt_fork_${idx}`, cx + dir * 1.0, 0.83, cz + 1.8, 0.05, 0.02, 0.22, 0.2), 0.02, 0);
@@ -1724,26 +1714,11 @@ export class ArenaEngine {
         const bedChoices = [bedKingC, bedBunkC, bedDblC, bedKingC];
         const bedC = bedChoices[idx % bedChoices.length];
         if (carpet2C) placeProp(carpet2C, `dt_rug2_${idx}`, cx + dir * 1.4, 3.6, cz - 1.5, 3.4, 0.06, 2.8, 0);
-        if (bedC) {
-          const bNode = placeProp(bedC, `dt_bed2_${idx}`, cx + dir * 2.6, 3.6, cz - 2.6, 2.2, 1.0, 2.4, -dir * Math.PI / 2, 0, undefined, false, true);
-          this.registerReactProp(bNode, 'furniture', 105, 3.6, new Vector3(1.2, 0.5, 1.1), undefined, this.solidPropBounds.length - 1);
-        }
-        if (nightC) {
-          const nNode = placeProp(nightC, `dt_night2_${idx}`, cx + dir * 3.8, 3.6, cz - 4.1, 0.7, 0.65, 0.6, 0, 0, undefined, false, true);
-          this.registerReactProp(nNode, 'furniture', 70, 3.6, new Vector3(0.35, 0.32, 0.3), undefined, this.solidPropBounds.length - 1);
-        }
-        if (closetC) {
-          const clNode = placeProp(closetC, `dt_closet2_${idx}`, cx - dir * 1.2, 3.6, cz - 4.1, 1.6, 2.1, 0.8, 0, 0, undefined, false, true);
-          this.registerReactProp(clNode, 'furniture', 120, 3.6, new Vector3(0.8, 1.05, 0.4), undefined, this.solidPropBounds.length - 1);
-        }
-        if (drawerC) {
-          const drNode = placeProp(drawerC, `dt_drawer2_${idx}`, cx + dir * 0.6, 3.6, cz - 4.1, 1.2, 1.0, 0.65, 0, 0, undefined, false, true);
-          this.registerReactProp(drNode, 'furniture', 85, 3.6, new Vector3(0.6, 0.5, 0.32), undefined, this.solidPropBounds.length - 1);
-        }
-        if (deskC) {
-          const dNode = placeProp(deskC, `dt_desk2_${idx}`, cx + dir * 3.5, 3.6, cz + 0.8, 1.8, 0.85, 0.9, -dir * Math.PI / 2, 0, undefined, false, true);
-          this.registerReactProp(dNode, 'furniture', 90, 3.6, new Vector3(0.45, 0.42, 0.9), undefined, this.solidPropBounds.length - 1);
-        }
+        if (bedC) placeProp(bedC, `dt_bed2_${idx}`, cx + dir * 2.6, 3.6, cz - 2.6, 2.2, 1.0, 2.4, -dir * Math.PI / 2, 0, undefined, false, true);
+        if (nightC) placeProp(nightC, `dt_night2_${idx}`, cx + dir * 3.8, 3.6, cz - 4.1, 0.7, 0.65, 0.6, 0, 0, undefined, false, true);
+        if (closetC) placeProp(closetC, `dt_closet2_${idx}`, cx - dir * 1.2, 3.6, cz - 4.1, 1.6, 2.1, 0.8, 0, 0, undefined, false, true);
+        if (drawerC) placeProp(drawerC, `dt_drawer2_${idx}`, cx + dir * 0.6, 3.6, cz - 4.1, 1.2, 1.0, 0.65, 0, 0, undefined, false, true);
+        if (deskC) placeProp(deskC, `dt_desk2_${idx}`, cx + dir * 3.5, 3.6, cz + 0.8, 1.8, 0.85, 0.9, -dir * Math.PI / 2, 0, undefined, false, true);
         if (offChairC) this.registerMovable(placeProp(offChairC, `dt_ochair2_${idx}`, cx + dir * 2.4, 3.6, cz + 0.8, 0.75, 1.0, 0.75, dir * Math.PI / 2), 3.6, 0);
         if (lightDeskC) this.registerMovable(placeProp(lightDeskC, `dt_ldesk2_${idx}`, cx + dir * 3.5, 4.45, cz + 0.5, 0.35, 0.45, 0.35, 0), 3.6, 0);
 
@@ -1757,9 +1732,7 @@ export class ArenaEngine {
       });
 
       this.carDebrisContainers = { bumper: bumperC, tire: tireC };
-      this.charredCarMat = makeMat('dtCharredCarMat', '#1f1f1f', 0.96, 0.35);
-      this.debrisWoodMat = makeMat('dtDebrisWoodMat', '#6b4a2e', 0.9);
-      this.debrisCushionMat = makeMat('dtDebrisCushionMat', '#5b6470', 0.95);
+      this.charredCarMat = makeMat('dtCharredCarMat', '#121212', 0.96, 0.25);
 
       const carList = [copC, car1C, suvC, car2C].filter((c): c is PropCont => c !== null);
       let dtCarIdx = 0;
@@ -2938,95 +2911,81 @@ export class ArenaEngine {
     const reactHit = this.scene.pickWithRay(ray, (m) => m.metadata?.reactId !== undefined);
     if (reactHit?.hit && reactHit.pickedMesh && reactHit.distance < 85) {
       const rp = this.reactProps[reactHit.pickedMesh.metadata.reactId as number];
-      if (rp && !rp.destroyed) {
+      if (rp && !rp.destroyed && rp.kind === 'car') {
         rp.hp -= spec.damage;
         const hitPos = reactHit.pickedPoint ?? rp.basePos.add(new Vector3(0, rp.halfExtents.y, 0));
-        const jolt = rp.kind === 'car' ? 0.45 : 0.75;
-        rp.shakeVel.x += (Math.random() - 0.5) * jolt;
-        rp.shakeVel.y += (Math.random() - 0.5) * jolt;
-
-        if (rp.kind === 'car') {
-          this.spawnBurst(hitPos, ['#fbbf24', '#fde047', '#f97316'], 9, 4.2, 0.03, 260, 1.2);
-        } else {
-          this.spawnBurst(hitPos, ['#c2a882', '#9c7c56', '#e5e7eb'], 8, 2.8, 0.035, 320, 0.8);
-          for (const mp of this.movableProps) {
-            if (Vector3.DistanceSquared(mp.node.position, rp.basePos) < 3.2) {
-              mp.vel.addInPlace(new Vector3((Math.random() - 0.5) * 2.2, 1.8, (Math.random() - 0.5) * 2.2));
-            }
-          }
-        }
+        rp.shakeVel.x += (Math.random() - 0.5) * 0.45;
+        rp.shakeVel.y += (Math.random() - 0.5) * 0.45;
+        this.spawnBurst(hitPos, ['#fbbf24', '#fde047', '#f97316'], 9, 4.2, 0.03, 260, 1.2);
 
         if (rp.hp <= 0) {
           rp.destroyed = true;
           const center = rp.basePos.add(new Vector3(0, rp.halfExtents.y, 0));
-          if (rp.kind === 'car') {
-            this.spawnBurst(center, ['#f97316', '#ef4444', '#fde047', '#1f2937'], 28, 7.5, 0.14, 580, 1.8);
-            for (const m of rp.root.getChildMeshes()) {
+
+          // Expanding fiery core + dark smoke cloud spheres for a realistic car explosion
+          const spawnBall = (color: string, life: number, startScale: number, endScale: number, yOff: number, alpha: number) => {
+            const mat = new StandardMaterial(`expBall_${Math.round(now)}_${Math.random()}`, this.scene);
+            mat.emissiveColor = Color3.FromHexString(color);
+            mat.disableLighting = true;
+            mat.alpha = alpha;
+            const sphere = MeshBuilder.CreateSphere('expSphere', { diameter: 1, segments: 10 }, this.scene);
+            sphere.position.set(center.x + (Math.random() - 0.5) * 0.6, center.y + yOff, center.z + (Math.random() - 0.5) * 0.6);
+            sphere.scaling.setAll(startScale);
+            sphere.material = mat;
+            this.fireballs.push({ mesh: sphere, mat, expiresAt: now + life, maxLife: life, startScale, endScale });
+          };
+          spawnBall('#fef08a', 260, 0.6, 3.2, 0.2, 0.92);
+          spawnBall('#f97316', 420, 0.9, 4.4, 0.45, 0.82);
+          spawnBall('#1f2937', 780, 1.1, 5.2, 1.1, 0.72);
+          spawnBall('#111827', 920, 0.9, 4.8, 1.7, 0.65);
+
+          this.spawnBurst(center, ['#fbbf24', '#f97316', '#ef4444'], 24, 9.5, 0.08, 520, 1.9);
+          this.spawnBurst(center.add(new Vector3(0, 0.6, 0)), ['#1f2937', '#111827', '#374151'], 18, 4.5, 0.22, 820, 2.4);
+
+          for (const m of rp.root.getChildMeshes()) {
+            m.useVertexColors = false;
+            if (this.charredCarMat) m.material = this.charredCarMat;
+          }
+          rp.root.position.y = -0.18;
+          if (rp.boxId) this.disabledBoxIds.add(rp.boxId);
+          this.solidPropBounds.push({
+            minX: rp.basePos.x - rp.halfExtents.x,
+            maxX: rp.basePos.x + rp.halfExtents.x,
+            minY: 0,
+            maxY: 0.72,
+            minZ: rp.basePos.z - rp.halfExtents.z,
+            maxZ: rp.basePos.z + rp.halfExtents.z,
+          });
+          const spawnCarPart = (
+            cont: Awaited<ReturnType<typeof SceneLoader.LoadAssetContainerAsync>> | null,
+            tag: string,
+            w: number,
+            h: number,
+            d: number,
+            vx: number,
+            vz: number,
+          ) => {
+            if (!cont) return;
+            const inst = cont.instantiateModelsToScene((n) => `${tag}_${n}`, false);
+            const part = new TransformNode(tag, this.scene);
+            for (const r of inst.rootNodes) r.parent = part;
+            for (const m of part.getChildMeshes()) {
+              m.useVertexColors = false;
               if (this.charredCarMat) m.material = this.charredCarMat;
             }
-            rp.root.position.y = -0.18;
-            if (rp.boxId) this.disabledBoxIds.add(rp.boxId);
-            this.solidPropBounds.push({
-              minX: rp.basePos.x - rp.halfExtents.x,
-              maxX: rp.basePos.x + rp.halfExtents.x,
-              minY: 0,
-              maxY: 0.72,
-              minZ: rp.basePos.z - rp.halfExtents.z,
-              maxZ: rp.basePos.z + rp.halfExtents.z,
-            });
-            const spawnCarPart = (
-              cont: Awaited<ReturnType<typeof SceneLoader.LoadAssetContainerAsync>> | null,
-              tag: string,
-              w: number,
-              h: number,
-              d: number,
-              vx: number,
-              vz: number,
-            ) => {
-              if (!cont) return;
-              const inst = cont.instantiateModelsToScene((n) => `${tag}_${n}`, false);
-              const part = new TransformNode(tag, this.scene);
-              for (const r of inst.rootNodes) r.parent = part;
-              part.scaling.set(w, h, d);
-              part.position.copyFrom(center);
-              this.registerMovable(part, 0, h * 0.4);
-              const mp = this.movableProps[this.movableProps.length - 1];
-              if (mp) {
-                mp.vel.set(vx, 5.2 + Math.random() * 2.2, vz);
-                mp.angVel.set((Math.random() - 0.5) * 10, (Math.random() - 0.5) * 10, (Math.random() - 0.5) * 10);
-              }
-            };
-            const ts = Math.round(now);
-            spawnCarPart(this.carDebrisContainers.tire, `car_debris_tire1_${ts}`, 0.7, 0.35, 0.7, 4.5, -3.2);
-            spawnCarPart(this.carDebrisContainers.tire, `car_debris_tire2_${ts}`, 0.7, 0.35, 0.7, -4.2, 3.6);
-            spawnCarPart(this.carDebrisContainers.bumper, `car_debris_bump_${ts}`, 1.2, 0.35, 0.5, -3.0, -4.5);
-          } else {
-            rp.root.setEnabled(false);
-            if (rp.boxId) this.disabledBoxIds.add(rp.boxId);
-            if (rp.boundIdx !== undefined && this.solidPropBounds[rp.boundIdx]) {
-              this.solidPropBounds[rp.boundIdx].minY = -999;
-              this.solidPropBounds[rp.boundIdx].maxY = -999;
+            part.scaling.set(w, h, d);
+            part.position.copyFrom(center);
+            this.registerMovable(part, 0, h * 0.4);
+            const mp = this.movableProps[this.movableProps.length - 1];
+            if (mp) {
+              mp.vel.set(vx, 5.2 + Math.random() * 2.2, vz);
+              mp.angVel.set((Math.random() - 0.5) * 10, (Math.random() - 0.5) * 10, (Math.random() - 0.5) * 10);
             }
-            for (let c = 0; c < 5; c++) {
-              const chunk = MeshBuilder.CreateBox(
-                `furn_chunk_${Math.round(now)}_${c}`,
-                {
-                  width: 0.25 + Math.random() * 0.32,
-                  height: 0.08 + Math.random() * 0.1,
-                  depth: 0.16 + Math.random() * 0.24,
-                },
-                this.scene,
-              );
-              chunk.position.copyFrom(center).addInPlace(new Vector3((Math.random() - 0.5) * 0.6, 0.1, (Math.random() - 0.5) * 0.6));
-              chunk.material = c % 2 === 0 ? this.debrisWoodMat : this.debrisCushionMat;
-              this.registerMovable(chunk, rp.floorY, 0.08);
-              const mp = this.movableProps[this.movableProps.length - 1];
-              if (mp) {
-                mp.vel.set((Math.random() - 0.5) * 5.2, 2.5 + Math.random() * 2.5, (Math.random() - 0.5) * 5.2);
-                mp.angVel.set((Math.random() - 0.5) * 10, (Math.random() - 0.5) * 10, (Math.random() - 0.5) * 10);
-              }
-            }
-          }
+          };
+          const ts = Math.round(now);
+          spawnCarPart(this.carDebrisContainers.tire, `car_debris_tire1_${ts}`, 0.7, 0.35, 0.7, 4.5, -3.2);
+          spawnCarPart(this.carDebrisContainers.tire, `car_debris_tire2_${ts}`, 0.7, 0.35, 0.7, -4.2, 3.6);
+          spawnCarPart(this.carDebrisContainers.bumper, `car_debris_bump_${ts}`, 1.2, 0.35, 0.5, -3.0, -4.5);
         }
       }
     }
@@ -3348,6 +3307,22 @@ export class ArenaEngine {
       } else {
         s.vel.y -= 9.8 * dt;
         s.mesh.position.addInPlace(s.vel.scale(dt));
+      }
+    }
+
+    for (let i = this.fireballs.length - 1; i >= 0; i--) {
+      const fb = this.fireballs[i];
+      const rem = fb.expiresAt - now;
+      if (rem <= 0) {
+        fb.mesh.dispose();
+        fb.mat.dispose();
+        this.fireballs.splice(i, 1);
+      } else {
+        const p = 1 - rem / fb.maxLife;
+        const sc = fb.startScale + (fb.endScale - fb.startScale) * Math.sqrt(p);
+        fb.mesh.scaling.setAll(sc);
+        fb.mesh.position.y += dt * 1.4;
+        fb.mat.alpha = Math.max(0, (1 - p) * 0.9);
       }
     }
 
