@@ -55,6 +55,7 @@ export interface EngineCallbacks {
   onAmmoChange: (ammo: number, maxAmmo: number, reloading: boolean, weapon: WeaponId) => void;
   onPointerLockChange: (locked: boolean) => void;
   onAdsChange: (ads: boolean) => void;
+  onLoadingChange?: (loading: boolean) => void;
 }
 
 interface RemoteAvatar {
@@ -97,6 +98,8 @@ export class ArenaEngine {
   private visualY = 0;
   private landingDip = 0;
   private wallTuck = 0;
+  private assetsReady = false;
+  private readyPhases = 0;
 
   private assets: BabylonAssets | null = null;
   private remoteAvatars = new Map<string, RemoteAvatar>();
@@ -228,6 +231,7 @@ export class ArenaEngine {
     this.buildArena();
 
     this.weaponRoot = new TransformNode('weaponRoot', this.scene);
+    this.weaponRoot.setEnabled(false);
     this.weaponRoot.parent = this.camera;
 
     this.arModel = this.buildFallbackGun(false);
@@ -314,7 +318,16 @@ export class ArenaEngine {
     pipeline.imageProcessing.exposure = 1.0;
   }
 
+  private markPhaseReady() {
+    this.readyPhases += 1;
+    if (this.readyPhases >= 2 && !this.assetsReady) {
+      this.assetsReady = true;
+      this.callbacks.onLoadingChange?.(false);
+    }
+  }
+
   private initAssets() {
+    this.callbacks.onLoadingChange?.(true);
     void loadBabylonAssets(this.scene)
       .then((loaded) => {
         if (this.disposed) return;
@@ -410,9 +423,11 @@ export class ArenaEngine {
           upgraded.wasAlive = wasAlive;
           this.remoteAvatars.set(id, upgraded);
         }
+        this.markPhaseReady();
       })
       .catch(() => {
         // Keep fallback viewmodel/avatars if asset load fails
+        this.markPhaseReady();
       });
   }
 
@@ -1958,6 +1973,7 @@ export class ArenaEngine {
 
       this.populateClutterAndFence();
     }
+    this.markPhaseReady();
   }
 
   private populateClutterAndFence() {
@@ -3281,7 +3297,7 @@ export class ArenaEngine {
       );
       this.weaponRoot.rotation.x = 0.55 * this.wallTuck;
       this.weaponRoot.rotation.y = -0.35 * this.wallTuck;
-      this.weaponRoot.setEnabled(!hideFp);
+      this.weaponRoot.setEnabled(this.assetsReady && !hideFp);
     }
 
     for (const avatar of this.remoteAvatars.values()) {

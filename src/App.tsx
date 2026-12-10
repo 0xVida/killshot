@@ -61,6 +61,7 @@ export default function App() {
   const [damageFlash, setDamageFlash] = useState(false);
   const [killBanner, setKillBanner] = useState<string | null>(null);
   const [showBoard, setShowBoard] = useState(false);
+  const [arenaLoading, setArenaLoading] = useState(true);
   const [matchResult, setMatchResult] = useState<{
     winnerName: string;
     payoutLofi: number;
@@ -192,6 +193,7 @@ export default function App() {
       },
       onPointerLockChange: setLocked,
       onAdsChange: setSniperScope,
+      onLoadingChange: setArenaLoading,
     });
 
     engineRef.current = engine;
@@ -222,6 +224,30 @@ export default function App() {
   return (
     <div className="arena-root">
       <div ref={mountRef} className="arena-canvas" />
+      {arenaLoading && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 50,
+            background: '#090b0f',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '14px',
+            color: '#f8fafc',
+            fontFamily: 'system-ui, sans-serif',
+          }}
+        >
+          <div style={{ fontSize: '20px', fontWeight: 800, letterSpacing: '0.18em' }}>
+            LOADING GHOST TOWN
+          </div>
+          <div style={{ fontSize: '12px', color: '#94a3b8', letterSpacing: '0.08em' }}>
+            Preparing weapons, props, and map assets...
+          </div>
+        </div>
+      )}
       <Hud
         snapshot={snapshot}
         localId={playerIdRef.current}
