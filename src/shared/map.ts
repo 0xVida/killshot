@@ -60,7 +60,13 @@ const makeEnterableCityBuildingBoxes = (
   ];
 };
 
-export function getFloorElevation(x: number, z: number, currentY: number, mapId: MapId): number {
+export function getFloorElevation(
+  x: number,
+  z: number,
+  currentY: number,
+  mapId: MapId,
+  disabledBoxIds?: Set<string>,
+): number {
   let floorY = 0;
 
   if (mapId === 'downtown-block') {
@@ -98,6 +104,7 @@ export function getFloorElevation(x: number, z: number, currentY: number, mapId:
   // Allow jumping and standing on top of crates, tables, chairs, planters, window sills, etc.
   const boxes = MAPS[mapId]?.boxes ?? [];
   for (const b of boxes) {
+    if (disabledBoxIds?.has(b.id)) continue;
     const boxTop = b.y + b.h / 2;
     if (boxTop > 3.2) continue;
     if (
