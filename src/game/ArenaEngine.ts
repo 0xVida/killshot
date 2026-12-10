@@ -2271,6 +2271,48 @@ export class ArenaEngine {
       this.registerMovable(sp, 0, tipped ? 0.04 : 0.11);
     });
 
+    // Spray-painted "ckB" tag on SW house street-facing wall (x=-12.74, z=12.6) + 1 spray bottle on the ground
+    const ckbTex = new DynamicTexture('dtCkbTagTex', { width: 512, height: 256 }, this.scene, true);
+    const cCtx = ckbTex.getContext() as unknown as CanvasRenderingContext2D;
+    cCtx.clearRect(0, 0, 512, 256);
+    cCtx.font = 'bold 156px Impact, Arial Black, sans-serif';
+    cCtx.textAlign = 'center';
+    cCtx.textBaseline = 'middle';
+    cCtx.lineWidth = 14;
+    cCtx.strokeStyle = '#111827';
+    cCtx.strokeText('ckB', 258, 130);
+    cCtx.fillStyle = '#ef4444';
+    cCtx.fillText('ckB', 254, 126);
+    for (let i = 0; i < 45; i++) {
+      cCtx.fillStyle = i % 3 === 0 ? '#111827' : '#ef4444';
+      cCtx.globalAlpha = 0.55;
+      cCtx.beginPath();
+      cCtx.arc(110 + ((i * 37) % 290), 50 + ((i * 53) % 150), 2 + (i % 5), 0, Math.PI * 2);
+      cCtx.fill();
+    }
+    cCtx.globalAlpha = 1;
+    ckbTex.update();
+    ckbTex.hasAlpha = true;
+
+    const ckbMat = new PBRMaterial('dtCkbTagMat', this.scene);
+    ckbMat.albedoTexture = ckbTex;
+    ckbMat.useAlphaFromAlbedoTexture = true;
+    ckbMat.transparencyMode = PBRMaterial.PBRMATERIAL_ALPHATEST;
+    ckbMat.alphaCutOff = 0.25;
+    ckbMat.roughness = 0.85;
+
+    const ckbPlane = MeshBuilder.CreatePlane('dt_ckb_tag', { width: 2.6, height: 1.3 }, this.scene);
+    ckbPlane.position.set(-12.74, 1.55, 12.6);
+    ckbPlane.rotation.y = -Math.PI / 2;
+    ckbPlane.material = ckbMat;
+    ckbPlane.isPickable = false;
+
+    const ckbSpray = MeshBuilder.CreateCylinder('sp_ckb_spray', { diameter: 0.08, height: 0.22, tessellation: 10 }, this.scene);
+    ckbSpray.position.set(-12.2, 0.11, 12.7);
+    ckbSpray.rotation.y = 0.7;
+    ckbSpray.material = sprayMat;
+    this.registerMovable(ckbSpray, 0, 0.11);
+
     // New batch items in their special places
     const extMat = makePropTexMat('spExtMat', 'extinguisher.jpg');
     const alarmMat = makePropTexMat('spAlarmMat', 'fire_alarm.jpg');
