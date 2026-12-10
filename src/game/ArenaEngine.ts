@@ -2392,7 +2392,7 @@ export class ArenaEngine {
       this.registerMovable(sp, 0, tipped ? 0.04 : 0.11);
     });
 
-    // Hand-sprayed human-drawn "ckB" tag + Nervos logo in Nervos chain colors (#3CC68A / #111827 / #ffffff)
+    // Real street-graffiti "ckB" throw-up + official Nervos Network emblem underneath (#3CC68A / #111827 / #ffffff)
     const ckbTex = new DynamicTexture('dtCkbTagTex', { width: 512, height: 384 }, this.scene, true);
     const cCtx = ckbTex.getContext() as unknown as CanvasRenderingContext2D;
     cCtx.clearRect(0, 0, 512, 384);
@@ -2401,72 +2401,132 @@ export class ArenaEngine {
       cSeed = (cSeed * 1664525 + 1013904223) >>> 0;
       return cSeed / 4294967296;
     };
-    const sprayStroke = (pts: Array<[number, number]>, color: string, width: number) => {
-      cCtx.lineCap = 'round';
-      cCtx.lineJoin = 'round';
-      for (let pass = 0; pass < 3; pass++) {
-        cCtx.strokeStyle = color;
-        cCtx.lineWidth = width + (pass === 0 ? 6 : 0);
-        cCtx.globalAlpha = pass === 0 ? 0.35 : 0.85;
-        cCtx.beginPath();
-        pts.forEach(([px, py], idx) => {
-          const jx = px + (crnd() - 0.5) * 7;
-          const jy = py + (crnd() - 0.5) * 7;
-          if (idx === 0) cCtx.moveTo(jx, jy);
-          else cCtx.lineTo(jx, jy);
-        });
-        cCtx.stroke();
-      }
-      cCtx.globalAlpha = 1;
-    };
-    const sprayDrip = (x: number, y: number, len: number, color: string) => {
+    const drawDrip = (x: number, y: number, len: number, color: string) => {
+      cCtx.save();
       cCtx.strokeStyle = color;
-      cCtx.lineWidth = 3 + crnd() * 3;
+      cCtx.lineWidth = 3 + crnd() * 3.5;
       cCtx.lineCap = 'round';
-      cCtx.globalAlpha = 0.78;
+      cCtx.globalAlpha = 0.85;
       cCtx.beginPath();
       cCtx.moveTo(x, y);
-      cCtx.lineTo(x + (crnd() - 0.5) * 4, y + len);
+      cCtx.lineTo(x + (crnd() - 0.5) * 3, y + len);
       cCtx.stroke();
-      cCtx.globalAlpha = 1;
+      cCtx.beginPath();
+      cCtx.arc(x, y + len, cCtx.lineWidth * 0.65, 0, Math.PI * 2);
+      cCtx.fillStyle = color;
+      cCtx.fill();
+      cCtx.restore();
     };
 
-    // Hand-drawn "c", "k", "B" strokes (dark shadow first, then Nervos emerald #3cc68a + white highlights)
-    const cPts: Array<[number, number]> = [[155, 72], [118, 66], [96, 92], [98, 134], [126, 148], [160, 140]];
-    const kStem: Array<[number, number]> = [[206, 48], [202, 102], [208, 152]];
-    const kArm: Array<[number, number]> = [[254, 78], [208, 112], [260, 150]];
-    const bStem: Array<[number, number]> = [[306, 46], [302, 102], [306, 152]];
-    const bLoops: Array<[number, number]> = [[306, 52], [358, 56], [364, 82], [312, 98], [372, 112], [366, 146], [306, 150]];
-    for (const stroke of [cPts, kStem, kArm, bStem, bLoops]) {
-      sprayStroke(stroke.map(([x, y]) => [x + 5, y + 5]), '#111827', 22);
-      sprayStroke(stroke, '#3cc68a', 16);
-      sprayStroke(stroke.map(([x, y]) => [x - 2, y - 2]), '#ffffff', 4);
+    // Soft airbrushed spray halo behind graffiti
+    for (const [hx, hy, hr, col] of [
+      [256, 110, 145, 'rgba(17, 24, 39, 0.45)'],
+      [256, 105, 115, 'rgba(60, 198, 138, 0.28)'],
+      [256, 266, 95, 'rgba(17, 24, 39, 0.42)'],
+      [256, 266, 75, 'rgba(60, 198, 138, 0.25)'],
+    ] as Array<[number, number, number, string]>) {
+      const grad = cCtx.createRadialGradient(hx, hy, 8, hx, hy, hr);
+      grad.addColorStop(0, col);
+      grad.addColorStop(1, 'rgba(0,0,0,0)');
+      cCtx.fillStyle = grad;
+      cCtx.fillRect(0, 0, 512, 384);
     }
-    sprayDrip(128, 148, 28, '#3cc68a');
-    sprayDrip(208, 152, 34, '#3cc68a');
-    sprayDrip(356, 144, 24, '#111827');
 
-    // Hand-drawn Nervos N-emblem underneath in #3cc68a, #111827, #ffffff
-    const framePts: Array<[number, number]> = [
-      [196, 206], [316, 198], [322, 320], [192, 326], [196, 206],
-    ];
-    const nPts: Array<[number, number]> = [
-      [218, 304], [218, 224], [240, 224], [276, 280], [278, 222], [298, 222], [296, 302], [272, 302], [238, 248], [238, 304],
-    ];
-    sprayStroke(framePts, '#111827', 16);
-    sprayStroke(framePts, '#3cc68a', 8);
-    sprayStroke(nPts.map(([x, y]) => [x + 4, y + 4]), '#111827', 14);
-    sprayStroke(nPts, '#3cc68a', 10);
-    sprayStroke(nPts.map(([x, y]) => [x - 2, y - 2]), '#ffffff', 3);
-    sprayDrip(220, 324, 26, '#3cc68a');
-    sprayDrip(296, 302, 22, '#3cc68a');
+    // Graffiti throw-up "ckB" (tilted, 3D drop shadow, thick black outline, Nervos green gradient fill + white shine)
+    cCtx.save();
+    cCtx.translate(256, 112);
+    cCtx.rotate(-0.07);
+    cCtx.font = 'italic 900 138px Impact, Arial Black, sans-serif';
+    cCtx.textAlign = 'center';
+    cCtx.textBaseline = 'middle';
+    cCtx.lineJoin = 'round';
+    cCtx.lineCap = 'round';
 
-    // Fine overspray mist around the tag
-    for (let i = 0; i < 80; i++) {
-      cCtx.fillStyle = i % 3 === 0 ? '#ffffff' : i % 3 === 1 ? '#111827' : '#3cc68a';
-      cCtx.globalAlpha = 0.25 + crnd() * 0.4;
+    // 3D extruded graffiti shadow
+    for (let d = 12; d >= 2; d -= 2) {
+      cCtx.lineWidth = 22;
+      cCtx.strokeStyle = '#090d11';
+      cCtx.strokeText('ckB', d, d);
+      cCtx.fillStyle = '#090d11';
+      cCtx.fillText('ckB', d, d);
+    }
+    // Thick black outline
+    cCtx.lineWidth = 20;
+    cCtx.strokeStyle = '#111827';
+    cCtx.strokeText('ckB', 0, 0);
+
+    // Spray-painted Nervos emerald fill gradient
+    const textGrad = cCtx.createLinearGradient(0, -68, 0, 68);
+    textGrad.addColorStop(0, '#6ee7b7');
+    textGrad.addColorStop(0.45, '#3cc68a');
+    textGrad.addColorStop(1, '#15803d');
+    cCtx.fillStyle = textGrad;
+    cCtx.fillText('ckB', 0, 0);
+
+    // Inner white graffiti highlight rim
+    cCtx.lineWidth = 4;
+    cCtx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
+    cCtx.strokeText('ckB', -3, -3);
+    cCtx.restore();
+
+    drawDrip(162, 162, 32, '#3cc68a');
+    drawDrip(248, 156, 40, '#111827');
+    drawDrip(334, 148, 28, '#3cc68a');
+
+    // Official Nervos Network (CKB) SVG logo geometry (34x34 viewBox scaled to 116x116) in graffiti style
+    cCtx.save();
+    cCtx.translate(198, 208);
+    cCtx.rotate(0.04);
+    const s = 116 / 34;
+    const traceLeftWedge = () => {
       cCtx.beginPath();
-      cCtx.arc(70 + crnd() * 370, 35 + crnd() * 315, 1.5 + crnd() * 3.5, 0, Math.PI * 2);
+      cCtx.moveTo(0.5 * s, 0.5 * s);
+      cCtx.lineTo(0.5 * s, 33.5 * s);
+      cCtx.lineTo(8.945 * s, 33.5 * s);
+      cCtx.lineTo(8.945 * s, 15.519 * s);
+      cCtx.lineTo(15.421 * s, 15.519 * s);
+      cCtx.closePath();
+    };
+    const traceRightWedge = () => {
+      cCtx.beginPath();
+      cCtx.moveTo(25.054 * s, 0.5 * s);
+      cCtx.lineTo(25.054 * s, 18.481 * s);
+      cCtx.lineTo(18.579 * s, 18.481 * s);
+      cCtx.lineTo(33.5 * s, 33.5 * s);
+      cCtx.lineTo(33.5 * s, 0.5 * s);
+      cCtx.closePath();
+    };
+    // 3D black outline + fill for both official Nervos wedges
+    cCtx.lineJoin = 'round';
+    for (const trace of [traceLeftWedge, traceRightWedge]) {
+      cCtx.save();
+      cCtx.translate(5, 5);
+      trace();
+      cCtx.fillStyle = '#090d11';
+      cCtx.fill();
+      cCtx.restore();
+
+      trace();
+      cCtx.lineWidth = 10;
+      cCtx.strokeStyle = '#111827';
+      cCtx.stroke();
+      cCtx.fillStyle = '#3cc68a';
+      cCtx.fill();
+      cCtx.lineWidth = 2.5;
+      cCtx.strokeStyle = 'rgba(255,255,255,0.75)';
+      cCtx.stroke();
+    }
+    cCtx.restore();
+
+    drawDrip(205, 322, 26, '#3cc68a');
+    drawDrip(306, 324, 30, '#3cc68a');
+
+    // Fine spray-can overspray mist
+    for (let i = 0; i < 160; i++) {
+      cCtx.fillStyle = i % 4 === 0 ? '#ffffff' : i % 4 === 1 ? '#111827' : '#3cc68a';
+      cCtx.globalAlpha = 0.2 + crnd() * 0.45;
+      cCtx.beginPath();
+      cCtx.arc(85 + crnd() * 340, 28 + crnd() * 330, 1 + crnd() * 3, 0, Math.PI * 2);
       cCtx.fill();
     }
     cCtx.globalAlpha = 1;
