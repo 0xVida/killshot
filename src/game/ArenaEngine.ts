@@ -1943,15 +1943,23 @@ export class ArenaEngine {
           this.makeTexMat('dtBoulder3Mat', 'props/boulder3.jpg', 1, 1, 0.95),
           this.makeTexMat('dtRockMossMat', 'props/rock_moss.jpg', 1, 1, 0.95),
         ];
-        const boulderSpots: Array<[number, number, number, number]> = [
-          [-32, -28, 1.85, 0.5],
-          [-32, 30, 1.85, 2.1],
-          [32, 31, 1.9, 0.8],
+        const boulderSpots: Array<[number, number, number, number, number, number]> = [
+          [-32, -28, 2.2, 1.85, 0.5, 1.5],
+          [-32, 30, 2.2, 1.85, 2.1, 1.5],
+          [32, 31, 2.2, 1.85, 0.8, -1.5],
         ];
-        boulderSpots.forEach(([bx, bz, bs, brot], idx) => {
-          placeProp(rockC, `dt_boulder_${idx}`, bx, 0, bz, bs, bs * 0.72, bs, brot, 0, boulderMats[idx % boulderMats.length]);
+        boulderSpots.forEach(([bx, bz, bs, bh, brot, stepDx], idx) => {
+          // Lower stepping stone beside the tall corner boulder so players can climb up & jump over the 2.85m fence
+          const sx = bx + stepDx;
+          const sz = bz + (bz < 0 ? 1.3 : -1.3);
+          placeProp(rockC, `dt_boulder_step_${idx}`, sx, 0, sz, 1.4, 0.95, 1.4, brot + 0.9, 0, boulderMats[(idx + 1) % boulderMats.length]);
           this.solidPropBounds.push({
-            minX: bx - bs * 0.48, maxX: bx + bs * 0.48, minY: 0, maxY: bs * 0.7, minZ: bz - bs * 0.48, maxZ: bz + bs * 0.48,
+            minX: sx - 0.65, maxX: sx + 0.65, minY: 0, maxY: 0.95, minZ: sz - 0.65, maxZ: sz + 0.65,
+          });
+
+          placeProp(rockC, `dt_boulder_${idx}`, bx, 0, bz, bs, bh, bs, brot, 0, boulderMats[idx % boulderMats.length]);
+          this.solidPropBounds.push({
+            minX: bx - bs * 0.48, maxX: bx + bs * 0.48, minY: 0, maxY: bh * 0.96, minZ: bz - bs * 0.48, maxZ: bz + bs * 0.48,
           });
         });
       }
