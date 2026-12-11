@@ -2085,6 +2085,14 @@ export class ArenaEngine {
       root.position.set(fx, 0, fz);
       root.rotation.y = ry;
       root.rotation.x = tilt;
+      this.solidPropBounds.push({
+        minX: fx - 2.1,
+        maxX: fx + 2.1,
+        minY: 0,
+        maxY: 2.25,
+        minZ: fz - 0.3,
+        maxZ: fz + 0.3,
+      });
     });
 
     // Seeded pseudo-random clutter placement
