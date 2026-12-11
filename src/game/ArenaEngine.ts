@@ -1375,11 +1375,11 @@ export class ArenaEngine {
     gabRoofR.position.set(-25.3, 4.15, 0);
     gabRoofR.rotation.z = -0.36;
     gabRoofR.material = clayRoofMat;
-    const gabDoorHead = MeshBuilder.CreateBox('dt_gab_dh', { width: 0.4, height: 1.0, depth: 2.4 }, this.scene);
+    const gabDoorHead = MeshBuilder.CreateBox('dt_gab_dh', { width: 0.42, height: 1.0, depth: 2.38 }, this.scene);
     gabDoorHead.position.set(-23.8, 3.1, 0);
     gabDoorHead.material = trimMat;
     for (const wz of [-3.6, 3.6]) {
-      const wh = MeshBuilder.CreateBox(`dt_gab_wh_${wz}`, { width: 1.6, height: 1.0, depth: 0.4 }, this.scene);
+      const wh = MeshBuilder.CreateBox(`dt_gab_wh_${wz}`, { width: 1.19, height: 1.0, depth: 0.42 }, this.scene);
       wh.position.set(-27, 3.1, wz);
       wh.material = trimMat;
     }
