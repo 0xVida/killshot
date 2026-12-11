@@ -102,6 +102,15 @@ export class ArenaEngine {
   private readyPhases = 0;
   private touchMove = new Vector2(0, 0);
   private touchJumpUntil = 0;
+  private ladderZones: Array<{
+    minX: number;
+    maxX: number;
+    minZ: number;
+    maxZ: number;
+    baseX: number;
+    topX: number;
+    topY: number;
+  }> = [];
 
   private assets: BabylonAssets | null = null;
   private remoteAvatars = new Map<string, RemoteAvatar>();
@@ -1084,6 +1093,14 @@ export class ArenaEngine {
       wall.position.set(x, h / 2, z);
       wall.material = wallMat;
       wall.receiveShadows = true;
+      this.solidPropBounds.push({
+        minX: x - w / 2,
+        maxX: x + w / 2,
+        minY: 0,
+        maxY: h + 0.25,
+        minZ: z - d / 2,
+        maxZ: z + d / 2,
+      });
 
       const cap = MeshBuilder.CreateBox(`wall_cap_${i}`, {
         width: w > d ? w : w + 0.24,
@@ -1927,9 +1944,8 @@ export class ArenaEngine {
           this.makeTexMat('dtRockMossMat', 'props/rock_moss.jpg', 1, 1, 0.95),
         ];
         const boulderSpots: Array<[number, number, number, number]> = [
-          [-32, -28, 1.8, 0.5],
-          [32, -28, 2.0, 1.4],
-          [-32, 30, 1.7, 2.1],
+          [-32, -28, 1.85, 0.5],
+          [-32, 30, 1.85, 2.1],
           [32, 31, 1.9, 0.8],
         ];
         boulderSpots.forEach(([bx, bz, bs, brot], idx) => {
@@ -2023,6 +2039,49 @@ export class ArenaEngine {
         const winFrameMat = makeMat('dtWinFrameMat', '#5c4028', 0.88);
         placeProp(winRoundC, 'dt_lean_window', -12.6, 0, 19.2, 1.4, 1.6, 0.25, Math.PI / 2, -0.18, winFrameMat);
       }
+
+      // Two climb-back-in exterior ladders on the east fence (both ladder_sectioned.jpg & ladder_wooden2.jpg)
+      const ladderSectionedMat = this.makeTexMat('dtFenceLadderSecMat', 'props/ladder_sectioned.jpg', 1, 1, 0.72);
+      const ladderWooden2Mat = this.makeTexMat('dtFenceLadderWoodMat', 'props/ladder_wooden2.jpg', 1, 1, 0.86);
+      const buildFenceLadder = (name: string, lz: number, mat: PBRMaterial) => {
+        const baseX = ARENA_HALF_SIZE + 1.55;
+        const topX = ARENA_HALF_SIZE + 0.52;
+        const topY = 3.05;
+        const dx = baseX - topX;
+        const len = Math.hypot(dx, topY);
+        const tiltZ = Math.atan2(dx, topY);
+        const lRoot = new TransformNode(name, this.scene);
+        lRoot.position.set((baseX + topX) * 0.5, topY * 0.5, lz);
+        lRoot.rotation.z = tiltZ;
+
+        for (const rz of [-0.28, 0.28]) {
+          const rail = MeshBuilder.CreateBox(`${name}_rail_${rz}`, { width: 0.08, height: len, depth: 0.08 }, this.scene);
+          rail.position.set(0, 0, rz);
+          rail.material = mat;
+          rail.parent = lRoot;
+          this.shadowGen.addShadowCaster(rail);
+        }
+        const rungs = 9;
+        for (let r = 0; r < rungs; r++) {
+          const ry = -len * 0.44 + (r / (rungs - 1)) * (len * 0.88);
+          const rung = MeshBuilder.CreateCylinder(`${name}_rung_${r}`, { diameter: 0.055, height: 0.56, tessellation: 8 }, this.scene);
+          rung.position.set(0, ry, 0);
+          rung.rotation.x = Math.PI / 2;
+          rung.material = mat;
+          rung.parent = lRoot;
+        }
+        this.ladderZones.push({
+          minX: topX - 0.35,
+          maxX: baseX + 0.35,
+          minZ: lz - 0.55,
+          maxZ: lz + 0.55,
+          baseX,
+          topX,
+          topY,
+        });
+      };
+      buildFenceLadder('dt_fence_ladder_sectioned', -7.5, ladderSectionedMat);
+      buildFenceLadder('dt_fence_ladder_wooden', -4.5, ladderWooden2Mat);
 
       this.populateClutterAndFence();
     }
@@ -3096,6 +3155,15 @@ export class ArenaEngine {
 
   private getGroundSupportY(x: number, z: number, currentY: number): number {
     let supportY = getFloorElevation(x, z, currentY, ACTIVE_MAP.id, this.disabledBoxIds);
+    for (const lz of this.ladderZones) {
+      if (x >= lz.minX && x <= lz.maxX && z >= lz.minZ && z <= lz.maxZ) {
+        const t = Math.max(0, Math.min(1, (lz.baseX - x) / (lz.baseX - lz.topX)));
+        const ladderY = t * lz.topY;
+        if (ladderY <= currentY + 0.65) {
+          supportY = Math.max(supportY, ladderY);
+        }
+      }
+    }
     for (const sb of this.solidPropBounds) {
       if (sb.maxY > 3.2) continue;
       if (
@@ -3112,7 +3180,7 @@ export class ArenaEngine {
   }
 
   private collides(x: number, z: number, y = this.position.y): boolean {
-    if (Math.abs(x) > ARENA_HALF_SIZE - 0.8 || Math.abs(z) > ARENA_HALF_SIZE - 0.8) return true;
+    if (Math.abs(x) > 84 || Math.abs(z) > 84) return true;
     for (const b of ARENA_BOXES) {
       if (this.disabledBoxIds.has(b.id)) continue;
       const boxBottom = b.y - b.h / 2;
