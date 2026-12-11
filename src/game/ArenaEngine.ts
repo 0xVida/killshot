@@ -100,6 +100,8 @@ export class ArenaEngine {
   private wallTuck = 0;
   private assetsReady = false;
   private readyPhases = 0;
+  private touchMove = new Vector2(0, 0);
+  private touchJumpUntil = 0;
 
   private assets: BabylonAssets | null = null;
   private remoteAvatars = new Map<string, RemoteAvatar>();
@@ -452,6 +454,50 @@ export class ArenaEngine {
 
   public requestLock() {
     this.canvas.requestPointerLock();
+  }
+
+  public enableTouchPlay() {
+    this.locked = true;
+    this.callbacks.onPointerLockChange(true);
+  }
+
+  public setTouchMove(x: number, y: number) {
+    this.touchMove.set(Math.max(-1, Math.min(1, x)), Math.max(-1, Math.min(1, y)));
+  }
+
+  public addTouchLook(dx: number, dy: number) {
+    if (!this.locked || !this.alive) return;
+    const sens = this.ads ? (this.weapon === 'sniper' ? 0.0018 : 0.003) : 0.0046;
+    this.targetYaw -= dx * sens;
+    this.targetPitch = Math.max(-Math.PI / 2.1, Math.min(Math.PI / 2.1, this.targetPitch - dy * sens));
+  }
+
+  public setTouchFire(active: boolean) {
+    if (!this.locked) return;
+    this.mouseDown = active;
+    if (active) this.tryShoot();
+  }
+
+  public triggerJump() {
+    if (this.grounded && this.alive && this.locked) {
+      this.velocityY = 7.4;
+      this.grounded = false;
+      this.touchJumpUntil = performance.now() + 260;
+    }
+  }
+
+  public triggerReload() {
+    this.startReload();
+  }
+
+  public toggleAds() {
+    if (!this.locked) return;
+    this.setAds(!this.ads);
+  }
+
+  public toggleWeapon() {
+    if (!this.locked) return;
+    this.switchWeapon(this.weapon === 'ar' ? 'sniper' : 'ar');
   }
 
   public syncLocalPlayer(me: PlayerState | undefined) {
@@ -3112,12 +3158,14 @@ export class ArenaEngine {
       if (this.keys.has('ArrowDown')) wishDir.subtractInPlace(forward);
       if (this.keys.has('ArrowRight')) wishDir.addInPlace(right);
       if (this.keys.has('ArrowLeft')) wishDir.subtractInPlace(right);
+      if (Math.abs(this.touchMove.y) > 0.08) wishDir.addInPlace(forward.scale(this.touchMove.y));
+      if (Math.abs(this.touchMove.x) > 0.08) wishDir.addInPlace(right.scale(this.touchMove.x));
 
       if (wishDir.lengthSquared() > 0 || sliding) {
         moving = true;
         if (wishDir.lengthSquared() === 0) wishDir.copyFrom(forward);
         wishDir.normalize();
-        sprinting = this.keys.has('ShiftLeft') && !this.ads && !sliding;
+        sprinting = (this.keys.has('ShiftLeft') || this.touchMove.length() > 0.85) && !this.ads && !sliding;
         const targetSpeed = sliding ? 11.4 : sprinting ? 8.8 : this.ads ? 4.2 : 6.3;
         const accel = this.grounded ? 14 : 5;
         const lerpT = Math.min(1, dt * accel);
@@ -3136,7 +3184,7 @@ export class ArenaEngine {
       const tryVault = (tx: number, tz: number): boolean => {
         if (!this.collides(tx, tz, this.position.y)) return false;
         // Allow vaulting/climbing onto low obstacles (e.g. 1.05m roadblocks, crates, stumps) when jumping or pressing in
-        if ((!wasGrounded || this.keys.has('Space')) && !this.collides(tx, tz, this.position.y + 0.72)) {
+        if ((!wasGrounded || this.keys.has('Space') || now < this.touchJumpUntil) && !this.collides(tx, tz, this.position.y + 0.72)) {
           const topY = this.getGroundSupportY(tx, tz, this.position.y + 1.15);
           if (topY > this.position.y + 0.15 && topY <= this.position.y + 1.15) {
             this.position.x = tx;

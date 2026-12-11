@@ -1,6 +1,7 @@
 import { WEAPONS } from '../shared/weapons';
 import type { KillFeedEvent, MatchSnapshot, PlayerState, WeaponId } from '../shared/types';
 import { Minimap } from './Minimap';
+import { TouchControls } from './TouchControls';
 
 interface HudProps {
   snapshot: MatchSnapshot | null;
@@ -8,6 +9,7 @@ interface HudProps {
   killFeed: KillFeedEvent[];
   ammoState: { ammo: number; maxAmmo: number; reloading: boolean; weapon: WeaponId };
   locked: boolean;
+  isTouch: boolean;
   sniperScope: boolean;
   hitmarker: 'normal' | 'headshot' | null;
   damageFlash: boolean;
@@ -16,6 +18,13 @@ interface HudProps {
   matchResult: { winnerName: string; payoutLofi: number; leaderboard: PlayerState[] } | null;
   onDismissResult: () => void;
   onRequestLock: () => void;
+  onTouchMove: (x: number, y: number) => void;
+  onTouchLook: (dx: number, dy: number) => void;
+  onTouchFire: (active: boolean) => void;
+  onTouchJump: () => void;
+  onTouchReload: () => void;
+  onTouchToggleAds: () => void;
+  onTouchToggleWeapon: () => void;
 }
 
 export function Hud({
@@ -24,6 +33,7 @@ export function Hud({
   killFeed,
   ammoState,
   locked,
+  isTouch,
   sniperScope,
   hitmarker,
   damageFlash,
@@ -32,6 +42,13 @@ export function Hud({
   matchResult,
   onDismissResult,
   onRequestLock,
+  onTouchMove,
+  onTouchLook,
+  onTouchFire,
+  onTouchJump,
+  onTouchReload,
+  onTouchToggleAds,
+  onTouchToggleWeapon,
 }: HudProps) {
   const me = snapshot?.players.find((p) => p.id === localId);
   const mins = Math.floor((snapshot?.timeRemainingSec ?? 0) / 60);
@@ -94,14 +111,36 @@ export function Hud({
         </div>
       </div>
 
+      {/* Touchscreen Controls */}
+      {isTouch && locked && !matchResult && (
+        <TouchControls
+          weapon={ammoState.weapon}
+          ads={sniperScope}
+          onMove={onTouchMove}
+          onLook={onTouchLook}
+          onFire={onTouchFire}
+          onJump={onTouchJump}
+          onReload={onTouchReload}
+          onToggleAds={onTouchToggleAds}
+          onToggleWeapon={onTouchToggleWeapon}
+        />
+      )}
+
       {/* Eliminated Overlay */}
       {me && !me.alive && <div className="eliminated-overlay">ELIMINATED · RESPAWNING IN 3s...</div>}
 
-      {/* Click-to-Lock Prompt */}
+      {/* Click/Tap-to-Play Prompt */}
       {!locked && !matchResult && (
-        <div className="interactive lock-backdrop" onClick={onRequestLock}>
+        <div
+          className="interactive lock-backdrop"
+          onClick={onRequestLock}
+          onTouchStart={(e) => {
+            e.preventDefault();
+            onRequestLock();
+          }}
+        >
           <div className="card lock-card">
-            <h2>Click to Play</h2>
+            <h2>{isTouch ? 'Tap Screen to Play' : 'Click to Play'}</h2>
           </div>
         </div>
       )}

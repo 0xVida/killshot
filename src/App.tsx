@@ -62,6 +62,9 @@ export default function App() {
   const [killBanner, setKillBanner] = useState<string | null>(null);
   const [showBoard, setShowBoard] = useState(false);
   const [arenaLoading, setArenaLoading] = useState(true);
+  const isTouch =
+    typeof window !== 'undefined' &&
+    ('ontouchstart' in window || navigator.maxTouchPoints > 0 || window.matchMedia?.('(pointer: coarse)').matches);
   const [matchResult, setMatchResult] = useState<{
     winnerName: string;
     payoutLofi: number;
@@ -254,6 +257,7 @@ export default function App() {
         killFeed={killFeed}
         ammoState={ammoState}
         locked={locked}
+        isTouch={isTouch}
         sniperScope={sniperScope}
         hitmarker={hitmarker}
         damageFlash={damageFlash}
@@ -261,7 +265,17 @@ export default function App() {
         showBoard={showBoard}
         matchResult={matchResult}
         onDismissResult={() => setMatchResult(null)}
-        onRequestLock={() => engineRef.current?.requestLock()}
+        onRequestLock={() => {
+          if (isTouch) engineRef.current?.enableTouchPlay();
+          else engineRef.current?.requestLock();
+        }}
+        onTouchMove={(x, y) => engineRef.current?.setTouchMove(x, y)}
+        onTouchLook={(dx, dy) => engineRef.current?.addTouchLook(dx, dy)}
+        onTouchFire={(active) => engineRef.current?.setTouchFire(active)}
+        onTouchJump={() => engineRef.current?.triggerJump()}
+        onTouchReload={() => engineRef.current?.triggerReload()}
+        onTouchToggleAds={() => engineRef.current?.toggleAds()}
+        onTouchToggleWeapon={() => engineRef.current?.toggleWeapon()}
       />
     </div>
   );

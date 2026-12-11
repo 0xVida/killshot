@@ -462,6 +462,104 @@ body,
 
 .lock-backdrop {
   cursor: pointer;
+  touch-action: none;
+}
+
+.touch-look-zone {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.touch-joystick {
+  position: fixed;
+  left: 24px;
+  bottom: 92px;
+  width: 124px;
+  height: 124px;
+  border-radius: 50%;
+  background: rgba(15, 23, 42, 0.42);
+  border: 2px solid rgba(255, 255, 255, 0.25);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 12;
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.touch-joystick-knob {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: rgba(248, 250, 252, 0.72);
+  border: 2px solid rgba(255, 255, 255, 0.9);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+}
+
+.touch-actions {
+  position: fixed;
+  right: 22px;
+  bottom: 92px;
+  z-index: 12;
+  display: grid;
+  grid-template-columns: repeat(2, auto);
+  gap: 10px;
+  align-items: center;
+  justify-items: end;
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.touch-btn {
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  color: #f8fafc;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  background: rgba(15, 23, 42, 0.55);
+  backdrop-filter: blur(4px);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.touch-btn-small {
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 11px;
+}
+
+.touch-btn-small.active {
+  background: rgba(56, 189, 248, 0.55);
+  border-color: #38bdf8;
+}
+
+.touch-btn-jump {
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  font-size: 11px;
+}
+
+.touch-btn-fire {
+  grid-column: 2;
+  width: 78px;
+  height: 78px;
+  border-radius: 50%;
+  font-size: 13px;
+  background: rgba(220, 38, 38, 0.72);
+  border-color: rgba(252, 165, 165, 0.85);
+}
+
+.touch-btn:active {
+  transform: scale(0.94);
 }
 
 .lock-card {
