@@ -355,13 +355,16 @@ body,
   transform: translate(-50%, -50%);
   width: 28px;
   height: 28px;
+  z-index: 20;
+  pointer-events: none;
 }
 
 .crosshair::before,
 .crosshair::after {
   content: '';
   position: absolute;
-  background: rgba(255, 255, 255, 0.36);
+  background: rgba(255, 255, 255, 0.85);
+  box-shadow: 0 0 4px rgba(0, 0, 0, 0.75);
 }
 
 .crosshair::before {

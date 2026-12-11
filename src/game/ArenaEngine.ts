@@ -467,7 +467,7 @@ export class ArenaEngine {
 
   public addTouchLook(dx: number, dy: number) {
     if (!this.locked || !this.alive) return;
-    const sens = this.ads ? (this.weapon === 'sniper' ? 0.0018 : 0.003) : 0.0046;
+    const sens = this.ads ? (this.weapon === 'sniper' ? 0.0036 : 0.0062) : 0.0095;
     this.targetYaw -= dx * sens;
     this.targetPitch = Math.max(-Math.PI / 2.1, Math.min(Math.PI / 2.1, this.targetPitch - dy * sens));
   }
@@ -1793,7 +1793,8 @@ export class ArenaEngine {
       });
 
       this.carDebrisContainers = { bumper: bumperC, tire: tireC };
-      this.charredCarMat = makeMat('dtCharredCarMat', '#121212', 0.96, 0.25);
+      this.charredCarMat = makeMat('dtCharredCarMat', '#2a2826', 0.88, 0.3);
+      this.charredCarMat.emissiveColor = Color3.FromHexString('#290e04');
 
       const carList = [copC, car1C, suvC, car2C].filter((c): c is PropCont => c !== null);
       let dtCarIdx = 0;
@@ -3006,9 +3007,13 @@ export class ArenaEngine {
 
           for (const m of rp.root.getChildMeshes()) {
             m.useVertexColors = false;
+            m.setEnabled(true);
+            m.isVisible = true;
             if (this.charredCarMat) m.material = this.charredCarMat;
           }
-          rp.root.position.y = -0.18;
+          rp.root.position.y = -0.04;
+          rp.baseRot.z = 0.06;
+          rp.root.rotation.z = 0.06;
           if (rp.boxId) this.disabledBoxIds.add(rp.boxId);
           this.solidPropBounds.push({
             minX: rp.basePos.x - rp.halfExtents.x,
@@ -3165,7 +3170,7 @@ export class ArenaEngine {
         moving = true;
         if (wishDir.lengthSquared() === 0) wishDir.copyFrom(forward);
         wishDir.normalize();
-        sprinting = (this.keys.has('ShiftLeft') || this.touchMove.length() > 0.85) && !this.ads && !sliding;
+        sprinting = (this.keys.has('ShiftLeft') || this.touchMove.length() > 0.45) && !this.ads && !sliding;
         const targetSpeed = sliding ? 11.4 : sprinting ? 8.8 : this.ads ? 4.2 : 6.3;
         const accel = this.grounded ? 14 : 5;
         const lerpT = Math.min(1, dt * accel);

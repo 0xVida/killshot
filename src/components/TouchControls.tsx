@@ -28,6 +28,7 @@ export function TouchControls({
   const joyRef = useRef<HTMLDivElement | null>(null);
   const joyTouchId = useRef<number | null>(null);
   const lookTouch = useRef<{ id: number; x: number; y: number } | null>(null);
+  const fireTouch = useRef<{ id: number; x: number; y: number } | null>(null);
 
   const maxRadius = 42;
 
@@ -57,14 +58,14 @@ export function TouchControls({
 
   return (
     <>
-      {/* Full-screen touch look zone behind buttons/joystick */}
+      {/* Full-screen touch look zone behind buttons/joystick (supports simultaneous multi-touch with left joystick) */}
       <div
         className="touch-look-zone"
         onTouchStart={(e) => {
           if (lookTouch.current !== null) return;
           for (let i = 0; i < e.changedTouches.length; i++) {
             const t = e.changedTouches[i];
-            if (t.identifier !== joyTouchId.current) {
+            if (t.identifier !== joyTouchId.current && t.identifier !== fireTouch.current?.id) {
               lookTouch.current = { id: t.identifier, x: t.clientX, y: t.clientY };
               break;
             }
@@ -138,8 +139,8 @@ export function TouchControls({
         />
       </div>
 
-      {/* Right Action Buttons */}
-      <div className="touch-actions" onTouchStart={(e) => e.stopPropagation()}>
+      {/* Right Action Buttons (drag on SHOOT also aims camera simultaneously) */}
+      <div className="touch-actions">
         <button
           type="button"
           className="touch-btn touch-btn-small"
@@ -190,14 +191,36 @@ export function TouchControls({
           onTouchStart={(e) => {
             e.preventDefault();
             e.stopPropagation();
+            const t = e.changedTouches[0];
+            if (t) fireTouch.current = { id: t.identifier, x: t.clientX, y: t.clientY };
             onFire(true);
+          }}
+          onTouchMove={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (!fireTouch.current) return;
+            for (let i = 0; i < e.changedTouches.length; i++) {
+              const t = e.changedTouches[i];
+              if (t.identifier === fireTouch.current.id) {
+                const dx = t.clientX - fireTouch.current.x;
+                const dy = t.clientY - fireTouch.current.y;
+                fireTouch.current.x = t.clientX;
+                fireTouch.current.y = t.clientY;
+                onLook(dx, dy);
+                break;
+              }
+            }
           }}
           onTouchEnd={(e) => {
             e.preventDefault();
             e.stopPropagation();
+            fireTouch.current = null;
             onFire(false);
           }}
-          onTouchCancel={() => onFire(false)}
+          onTouchCancel={() => {
+            fireTouch.current = null;
+            onFire(false);
+          }}
         >
           SHOOT
         </button>

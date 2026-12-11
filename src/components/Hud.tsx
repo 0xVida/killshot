@@ -86,7 +86,7 @@ export function Hud({
       </div>
 
       {/* Center Reticle & Banners */}
-      {locked && me?.alive && !sniperScope && <div className="crosshair" />}
+      {locked && (me ? me.alive : true) && !sniperScope && <div className="crosshair" />}
       {locked && sniperScope && <div className="sniper-scope" />}
       {hitmarker && <div className={`hitmarker ${hitmarker === 'headshot' ? 'headshot' : ''}`} />}
       {killBanner && <div className="kill-banner">{killBanner}</div>}
