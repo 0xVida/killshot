@@ -276,6 +276,7 @@ export default function App() {
         onTouchReload={() => engineRef.current?.triggerReload()}
         onTouchToggleAds={() => engineRef.current?.toggleAds()}
         onTouchToggleWeapon={() => engineRef.current?.toggleWeapon()}
+        onTouchSlide={() => engineRef.current?.triggerSlide()}
       />
     </div>
   );

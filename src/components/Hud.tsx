@@ -25,6 +25,7 @@ interface HudProps {
   onTouchReload: () => void;
   onTouchToggleAds: () => void;
   onTouchToggleWeapon: () => void;
+  onTouchSlide: () => void;
 }
 
 export function Hud({
@@ -49,6 +50,7 @@ export function Hud({
   onTouchReload,
   onTouchToggleAds,
   onTouchToggleWeapon,
+  onTouchSlide,
 }: HudProps) {
   const me = snapshot?.players.find((p) => p.id === localId);
   const mins = Math.floor((snapshot?.timeRemainingSec ?? 0) / 60);
@@ -123,6 +125,7 @@ export function Hud({
           onReload={onTouchReload}
           onToggleAds={onTouchToggleAds}
           onToggleWeapon={onTouchToggleWeapon}
+          onSlide={onTouchSlide}
         />
       )}
 

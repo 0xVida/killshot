@@ -500,6 +500,12 @@ export class ArenaEngine {
     this.switchWeapon(this.weapon === 'ar' ? 'sniper' : 'ar');
   }
 
+  public triggerSlide() {
+    if (this.grounded && this.alive && this.locked) {
+      this.slideUntil = performance.now() + 520;
+    }
+  }
+
   public syncLocalPlayer(me: PlayerState | undefined) {
     if (!me) return;
     if ((!this.hasInitialServerSpawn || !this.alive) && me.alive) {
