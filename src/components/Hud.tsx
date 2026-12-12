@@ -15,7 +15,7 @@ interface HudProps {
   damageFlash: boolean;
   killBanner: string | null;
   showBoard: boolean;
-  matchResult: { winnerName: string; payoutLofi: number; leaderboard: PlayerState[] } | null;
+  matchResult: { winnerName: string; payoutCkb: number; leaderboard: PlayerState[] } | null;
   onDismissResult: () => void;
   onRequestLock: () => void;
   onTouchMove: (x: number, y: number) => void;
@@ -71,9 +71,9 @@ export function Hud({
           {mins}:{secs}
         </span>
         <span className="match-pot">
-          POT: {snapshot?.potLofi ?? 0} $LOFI ({snapshot?.mode === 'staked' ? 'STAKED' : 'FREE'})
+          POT: {snapshot?.potCkb ?? 0} CKB ({snapshot?.mode === 'staked' ? 'STAKED' : 'FREE'})
         </span>
-        <span className="match-bounty">BOUNTY: +{me?.bountyLofi ?? 0} $LOFI</span>
+        <span className="match-bounty">BOUNTY: +{me?.bountyCkb ?? 0} CKB</span>
       </div>
 
       {/* Top Right Kill Feed */}
@@ -82,7 +82,7 @@ export function Hud({
           <div key={k.id} className="kill-feed-item">
             <strong>{k.killerName}</strong> [{WEAPONS[k.weapon].name}
             {k.headshot ? ' · HS' : ''}] <strong>{k.victimName}</strong>{' '}
-            <span className="kill-bounty">+{k.bountyLofi} $LOFI</span>
+            <span className="kill-bounty">+{k.bountyCkb} CKB</span>
           </div>
         ))}
       </div>
@@ -158,7 +158,7 @@ export function Hud({
                 <tr>
                   <th>Player</th>
                   <th>K / D</th>
-                  <th>$LOFI</th>
+                  <th>CKB</th>
                 </tr>
               </thead>
               <tbody>
@@ -170,7 +170,7 @@ export function Hud({
                       <td>
                         {p.kills} / {p.deaths}
                       </td>
-                      <td className="bounty-cell">+{p.bountyLofi}</td>
+                      <td className="bounty-cell">+{p.bountyCkb}</td>
                     </tr>
                   ))}
               </tbody>
@@ -184,7 +184,7 @@ export function Hud({
         <div className="interactive modal-backdrop">
           <div className="card payout-card">
             <h2>{matchResult.winnerName} Wins</h2>
-            <p className="payout-pot">{matchResult.payoutLofi} $LOFI</p>
+            <p className="payout-pot">{matchResult.payoutCkb} CKB</p>
             <button className="btn btn-primary" onClick={onDismissResult}>
               Next Match
             </button>

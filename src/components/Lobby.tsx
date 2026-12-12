@@ -1,10 +1,10 @@
-import type { HealthStatus, MatchMode, SuiEntryResponse } from '../shared/types';
+import type { FiberEntryResponse, HealthStatus, MatchMode } from '../shared/types';
 
 interface LobbyProps {
   name: string;
   onNameChange: (name: string) => void;
   health: HealthStatus | null;
-  entry: SuiEntryResponse | null;
+  entry: FiberEntryResponse | null;
   entryPaid: boolean;
   loadingEntry: boolean;
   onCreateEntry: () => void;

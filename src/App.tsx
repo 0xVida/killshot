@@ -19,7 +19,7 @@ import type {
   MatchSnapshot,
   PlayerState,
   ServerMessage,
-  SuiEntryResponse,
+  FiberEntryResponse,
   WeaponId,
 } from './shared/types';
 
@@ -43,7 +43,7 @@ export default function App() {
   const [matchMode, setMatchMode] = useState<MatchMode>('free');
   const [name, setName] = useState('Ghost-01');
   const [health, setHealth] = useState<HealthStatus | null>(null);
-  const [entry, setEntry] = useState<SuiEntryResponse | null>(null);
+  const [entry, setEntry] = useState<FiberEntryResponse | null>(null);
   const [entryPaid, setEntryPaid] = useState(false);
   const [loadingEntry, setLoadingEntry] = useState(false);
 
@@ -67,7 +67,7 @@ export default function App() {
     ('ontouchstart' in window || navigator.maxTouchPoints > 0 || window.matchMedia?.('(pointer: coarse)').matches);
   const [matchResult, setMatchResult] = useState<{
     winnerName: string;
-    payoutLofi: number;
+    payoutCkb: number;
     leaderboard: PlayerState[];
   } | null>(null);
 
@@ -108,7 +108,7 @@ export default function App() {
   const handleCreateEntry = async () => {
     setLoadingEntry(true);
     try {
-      const data = await createMatchEntry(name, health?.stakeLofi ?? 50);
+      const data = await createMatchEntry(name, health?.stakeCkb ?? 50);
       setEntry(data);
       setEntryPaid(false);
     } finally {
@@ -160,7 +160,7 @@ export default function App() {
           setHitmarker(msg.headshot ? 'headshot' : 'normal');
           setTimeout(() => setHitmarker(null), 130);
           if (msg.killed) {
-            setKillBanner(msg.headshot ? 'HEADSHOT ELIMINATION +5 $LOFI' : 'ELIMINATED +5 $LOFI');
+            setKillBanner(msg.headshot ? 'HEADSHOT ELIMINATION +5 CKB' : 'ELIMINATED +5 CKB');
             setTimeout(() => setKillBanner(null), 1400);
           }
         } else if (msg.targetId === playerIdRef.current) {
@@ -174,7 +174,7 @@ export default function App() {
         document.exitPointerLock?.();
         setMatchResult({
           winnerName: msg.winnerName,
-          payoutLofi: msg.payoutLofi,
+          payoutCkb: msg.payoutCkb,
           leaderboard: msg.leaderboard,
         });
       }

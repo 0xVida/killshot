@@ -4,16 +4,16 @@ import express from 'express';
 import { WebSocketServer } from 'ws';
 import { ArenaRoom } from './arena';
 import {
-  checkSuiNodeStatus,
-  createLofiMatchEntry,
+  checkFiberNodeStatus,
+  createCkbMatchEntry,
   getEntryStatus,
   markSimulatedEntryPaid,
-  sendSuiLofiPayout,
-} from './sui';
+  sendCkbPayout,
+} from './fiber';
 import type { ClientMessage } from '../src/shared/types';
 
 const PORT = Number(process.env.PORT || 8080);
-const STAKE_LOFI = Number(process.env.MATCH_STAKE_LOFI || 50);
+const STAKE_CKB = Number(process.env.MATCH_STAKE_CKB || 50);
 
 const app = express();
 app.use(cors());
@@ -24,31 +24,31 @@ const wss = new WebSocketServer({ server, path: '/ws' });
 const room = new ArenaRoom();
 
 app.get('/api/health', async (_req, res) => {
-  const sui = await checkSuiNodeStatus();
-  res.json({ ok: true, sui, stakeLofi: STAKE_LOFI });
+  const fiber = await checkFiberNodeStatus();
+  res.json({ ok: true, fiber, stakeCkb: STAKE_CKB });
 });
 
-app.post('/api/sui/entry', async (req, res) => {
-  const amountLofi = Number(req.body?.amountLofi || STAKE_LOFI);
-  const playerName = String(req.body?.playerName || 'Yeti');
-  const entry = await createLofiMatchEntry(amountLofi, `KILLSHOT x LOFI Match Entry (${playerName})`);
+app.post('/api/fiber/entry', async (req, res) => {
+  const amountCkb = Number(req.body?.amountCkb || STAKE_CKB);
+  const playerName = String(req.body?.playerName || 'Ghost');
+  const entry = await createCkbMatchEntry(amountCkb, `KILLSHOT Match Entry (${playerName})`);
   res.json(entry);
 });
 
-app.get('/api/sui/entry/:paymentHash', async (req, res) => {
+app.get('/api/fiber/entry/:paymentHash', async (req, res) => {
   const status = await getEntryStatus(req.params.paymentHash);
   res.json(status);
 });
 
-app.post('/api/sui/simulate-pay', (req, res) => {
+app.post('/api/fiber/simulate-pay', (req, res) => {
   const paymentHash = String(req.body?.paymentHash || '');
   const ok = markSimulatedEntryPaid(paymentHash);
   res.json({ ok, paymentHash });
 });
 
-app.post('/api/sui/payout', async (req, res) => {
+app.post('/api/fiber/payout', async (req, res) => {
   const recipient = String(req.body?.recipient || '');
-  const result = await sendSuiLofiPayout(recipient);
+  const result = await sendCkbPayout(recipient);
   res.json(result);
 });
 

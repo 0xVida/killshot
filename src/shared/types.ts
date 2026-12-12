@@ -22,7 +22,7 @@ export interface PlayerState {
   kills: number;
   deaths: number;
   streak: number;
-  bountyLofi: number;
+  bountyCkb: number;
   weapon: WeaponId;
   alive: boolean;
 }
@@ -35,7 +35,7 @@ export interface KillFeedEvent {
   victimName: string;
   weapon: WeaponId;
   headshot: boolean;
-  bountyLofi: number;
+  bountyCkb: number;
   timestamp: number;
 }
 
@@ -43,19 +43,19 @@ export interface MatchSnapshot {
   matchId: string;
   mode: MatchMode;
   timeRemainingSec: number;
-  potLofi: number;
+  potCkb: number;
   players: PlayerState[];
 }
 
-export interface SuiEntryResponse {
+export interface FiberEntryResponse {
   ticket: string;
   paymentHash: string;
-  amountLofi: number;
+  amountCkb: number;
   simulated: boolean;
   expiresAt: number;
 }
 
-export interface SuiSettlementStatus {
+export interface FiberSettlementStatus {
   paid: boolean;
   simulated: boolean;
   paymentHash: string;
@@ -63,11 +63,11 @@ export interface SuiSettlementStatus {
 
 export interface HealthStatus {
   ok: boolean;
-  stakeLofi: number;
-  sui: {
+  stakeCkb: number;
+  fiber: {
     connected: boolean;
     rpcUrl: string;
-    chainId?: string;
+    nodeId?: string;
   };
 }
 
@@ -83,4 +83,4 @@ export type ServerMessage =
   | { type: 'hit'; targetId: string; damage: number; headshot: boolean; killed: boolean; killerId: string }
   | { type: 'kill_feed'; event: KillFeedEvent }
   | { type: 'shot_fx'; shooterId: string; origin: Vec3; end: Vec3; weapon: WeaponId }
-  | { type: 'match_end'; winnerId: string; winnerName: string; payoutLofi: number; leaderboard: PlayerState[] };
+  | { type: 'match_end'; winnerId: string; winnerName: string; payoutCkb: number; leaderboard: PlayerState[] };

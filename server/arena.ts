@@ -14,8 +14,8 @@ import type {
 } from '../src/shared/types';
 
 const MATCH_DURATION_SEC = 180;
-const STAKE_LOFI = Number(process.env.MATCH_STAKE_LOFI || 50);
-const KILL_BOUNTY_LOFI = Number(process.env.KILL_BOUNTY_LOFI || 5);
+const STAKE_CKB = Number(process.env.MATCH_STAKE_CKB || 50);
+const KILL_BOUNTY_CKB = Number(process.env.KILL_BOUNTY_CKB || 5);
 const TARGET_BOT_COUNT = 0;
 
 interface InternalPlayer extends PlayerState {
@@ -30,7 +30,7 @@ export class ArenaRoom {
   private matchId = crypto.randomUUID().slice(0, 8);
   private mode: MatchMode = 'free';
   private timeRemainingSec = MATCH_DURATION_SEC;
-  private potLofi = 0;
+  private potCkb = 0;
   private players = new Map<string, InternalPlayer>();
   private tickInterval?: NodeJS.Timeout;
   private secondInterval?: NodeJS.Timeout;
@@ -51,7 +51,7 @@ export class ArenaRoom {
     const spawn = this.pickSpawn();
     if (mode === 'staked') {
       this.mode = 'staked';
-      this.potLofi += STAKE_LOFI;
+      this.potCkb += STAKE_CKB;
     }
 
     const player: InternalPlayer = {
@@ -66,7 +66,7 @@ export class ArenaRoom {
       kills: 0,
       deaths: 0,
       streak: 0,
-      bountyLofi: 0,
+      bountyCkb: 0,
       weapon: 'ar',
       alive: true,
       ws,
@@ -138,7 +138,7 @@ export class ArenaRoom {
         kills: 0,
         deaths: 0,
         streak: 0,
-        bountyLofi: 0,
+        bountyCkb: 0,
         weapon: 'ar',
         alive: true,
         lastShotAt: 0,
@@ -223,26 +223,26 @@ export class ArenaRoom {
   private endMatch() {
     const leaderboard = this.getPublicPlayers().sort((a, b) => b.kills - a.kills || a.deaths - b.deaths);
     const winner = leaderboard[0];
-    const payoutLofi = this.mode === 'staked' ? Math.max(this.potLofi, STAKE_LOFI) : 0;
+    const payoutCkb = this.mode === 'staked' ? Math.max(this.potCkb, STAKE_CKB) : 0;
 
     if (winner) {
       this.broadcast({
         type: 'match_end',
         winnerId: winner.id,
         winnerName: winner.name,
-        payoutLofi,
+        payoutCkb,
         leaderboard,
       });
     }
 
     this.matchId = crypto.randomUUID().slice(0, 8);
     this.timeRemainingSec = MATCH_DURATION_SEC;
-    this.potLofi = this.mode === 'staked' ? STAKE_LOFI : 0;
+    this.potCkb = this.mode === 'staked' ? STAKE_CKB : 0;
     for (const p of this.players.values()) {
       p.kills = 0;
       p.deaths = 0;
       p.streak = 0;
-      p.bountyLofi = 0;
+      p.bountyCkb = 0;
       this.respawnPlayer(p);
     }
   }
@@ -302,8 +302,8 @@ export class ArenaRoom {
 
         shooter.kills += 1;
         shooter.streak += 1;
-        shooter.bountyLofi += KILL_BOUNTY_LOFI;
-        this.potLofi += KILL_BOUNTY_LOFI;
+        shooter.bountyCkb += KILL_BOUNTY_CKB;
+        this.potCkb += KILL_BOUNTY_CKB;
 
         const event: KillFeedEvent = {
           id: crypto.randomUUID().slice(0, 8),
@@ -313,7 +313,7 @@ export class ArenaRoom {
           victimName: hitPlayer.name,
           weapon,
           headshot,
-          bountyLofi: KILL_BOUNTY_LOFI,
+          bountyCkb: KILL_BOUNTY_CKB,
           timestamp: now,
         };
         this.broadcast({ type: 'kill_feed', event });
@@ -412,7 +412,7 @@ export class ArenaRoom {
       matchId: this.matchId,
       mode: this.mode,
       timeRemainingSec: this.timeRemainingSec,
-      potLofi: this.potLofi,
+      potCkb: this.potCkb,
       players: this.getPublicPlayers(),
     };
     this.broadcast({ type: 'snapshot', snapshot });

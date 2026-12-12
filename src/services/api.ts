@@ -1,4 +1,4 @@
-import type { HealthStatus, SuiEntryResponse, SuiSettlementStatus } from '../shared/types';
+import type { FiberEntryResponse, FiberSettlementStatus, HealthStatus } from '../shared/types';
 
 export async function fetchHealth(): Promise<HealthStatus | null> {
   try {
@@ -10,32 +10,32 @@ export async function fetchHealth(): Promise<HealthStatus | null> {
   }
 }
 
-export async function createMatchEntry(playerName: string, amountLofi: number): Promise<SuiEntryResponse> {
-  const res = await fetch('/api/sui/entry', {
+export async function createMatchEntry(playerName: string, amountCkb: number): Promise<FiberEntryResponse> {
+  const res = await fetch('/api/fiber/entry', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ playerName, amountLofi }),
+    body: JSON.stringify({ playerName, amountCkb }),
   });
-  return (await res.json()) as SuiEntryResponse;
+  return (await res.json()) as FiberEntryResponse;
 }
 
-export async function checkEntryStatus(paymentHash: string): Promise<SuiSettlementStatus> {
-  const res = await fetch(`/api/sui/entry/${encodeURIComponent(paymentHash)}`);
-  return (await res.json()) as SuiSettlementStatus;
+export async function checkEntryStatus(paymentHash: string): Promise<FiberSettlementStatus> {
+  const res = await fetch(`/api/fiber/entry/${encodeURIComponent(paymentHash)}`);
+  return (await res.json()) as FiberSettlementStatus;
 }
 
 export async function simulateEntryPayment(paymentHash: string): Promise<void> {
-  await fetch('/api/sui/simulate-pay', {
+  await fetch('/api/fiber/simulate-pay', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ paymentHash }),
   });
 }
 
-export async function requestSuiPayout(
+export async function requestFiberPayout(
   recipient: string,
 ): Promise<{ ok: boolean; simulated: boolean; txHash?: string; error?: string }> {
-  const res = await fetch('/api/sui/payout', {
+  const res = await fetch('/api/fiber/payout', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ recipient }),
