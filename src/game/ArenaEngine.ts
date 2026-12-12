@@ -1402,6 +1402,79 @@ export class ArenaEngine {
       wh.position.set(-27, 3.1, wz);
       wh.material = trimMat;
     }
+
+    // Architectural details for the 1-story gable house: timber corner posts, shutters, porch awning, chimney & warm lights
+    const gabTimberMat = new PBRMaterial('dtGabTimberMat', this.scene);
+    gabTimberMat.albedoColor = Color3.FromHexString('#5c3e26');
+    gabTimberMat.roughness = 0.88;
+
+    for (const [cx, cz] of [[-30.2, -3.6], [-30.2, 3.6], [-23.8, -3.6], [-23.8, 3.6]] as Array<[number, number]>) {
+      const post = MeshBuilder.CreateBox(`dt_gab_corner_${cx}_${cz}`, { width: 0.46, height: 3.65, depth: 0.46 }, this.scene);
+      post.position.set(cx, 1.825, cz);
+      post.material = gabTimberMat;
+      this.shadowGen.addShadowCaster(post);
+    }
+
+    // Window shutters & sills on north & south windows
+    for (const wz of [-3.6, 3.6]) {
+      const sillTrim = MeshBuilder.CreateBox(`dt_gab_silltrim_${wz}`, { width: 1.32, height: 0.08, depth: 0.52 }, this.scene);
+      sillTrim.position.set(-27, 1.02, wz);
+      sillTrim.material = gabTimberMat;
+      for (const sx of [-27.82, -26.18]) {
+        const shutter = MeshBuilder.CreateBox(`dt_gab_shutter_${wz}_${sx}`, { width: 0.36, height: 1.55, depth: 0.08 }, this.scene);
+        shutter.position.set(sx, 1.8, wz + (wz < 0 ? -0.22 : 0.22));
+        shutter.material = gabTimberMat;
+      }
+    }
+
+    // Front porch overhang awning, timber posts, step & warm porch lantern
+    const porchAwning = MeshBuilder.CreateBox('dt_gab_awning', { width: 1.65, height: 0.14, depth: 3.1 }, this.scene);
+    porchAwning.position.set(-23.0, 2.75, 0);
+    porchAwning.rotation.z = -0.18;
+    porchAwning.material = clayRoofMat;
+    this.shadowGen.addShadowCaster(porchAwning);
+
+    for (const pz of [-1.35, 1.35]) {
+      const pPost = MeshBuilder.CreateBox(`dt_gab_ppost_${pz}`, { width: 0.14, height: 2.65, depth: 0.14 }, this.scene);
+      pPost.position.set(-22.35, 1.325, pz);
+      pPost.material = gabTimberMat;
+      this.shadowGen.addShadowCaster(pPost);
+      this.solidPropBounds.push({
+        minX: -22.45, maxX: -22.25, minY: 0, maxY: 2.65, minZ: pz - 0.1, maxZ: pz + 0.1,
+      });
+    }
+
+    const porchStep = MeshBuilder.CreateBox('dt_gab_step', { width: 1.35, height: 0.1, depth: 2.8 }, this.scene);
+    porchStep.position.set(-23.05, 0.05, 0);
+    porchStep.material = gabTimberMat;
+    porchStep.receiveShadows = true;
+
+    const lanternMat = new StandardMaterial('dtGabLanternMat', this.scene);
+    lanternMat.emissiveColor = Color3.FromHexString('#fbbf24');
+    lanternMat.disableLighting = true;
+    const porchLantern = MeshBuilder.CreateBox('dt_gab_lantern', { width: 0.16, height: 0.22, depth: 0.16 }, this.scene);
+    porchLantern.position.set(-23.48, 2.45, 0);
+    porchLantern.material = lanternMat;
+
+    const porchLight = new PointLight('dt_gab_porch_light', new Vector3(-22.9, 2.4, 0), this.scene);
+    porchLight.diffuse = new Color3(1, 0.85, 0.6);
+    porchLight.intensity = 0.75;
+    porchLight.range = 8;
+
+    const gabIndoorLight = new PointLight('dt_gab_in_light', new Vector3(-27, 2.9, 0), this.scene);
+    gabIndoorLight.diffuse = new Color3(1, 0.9, 0.75);
+    gabIndoorLight.intensity = 0.7;
+    gabIndoorLight.range = 10;
+
+    // Brick chimney on the back-left roof slope
+    const chimneyMat = this.makeTexMat('dtGabChimneyMat', '../models/newpacks/downtown/T_RedBrick_BaseColor.png', 1, 2, 0.92);
+    const chimney = MeshBuilder.CreateBox('dt_gab_chimney', { width: 0.75, height: 1.9, depth: 0.75 }, this.scene);
+    chimney.position.set(-28.8, 4.7, -2.0);
+    chimney.material = chimneyMat;
+    this.shadowGen.addShadowCaster(chimney);
+    const chimneyCap = MeshBuilder.CreateBox('dt_gab_chimney_cap', { width: 0.88, height: 0.12, depth: 0.88 }, this.scene);
+    chimneyCap.position.set(-28.8, 5.68, -2.0);
+    chimneyCap.material = trimMat;
   }
 
   private getBulletHoleType(meshName: string): 'wood' | 'soft' | 'default' {
@@ -2204,6 +2277,15 @@ export class ArenaEngine {
         const winFrameMat = makeMat('dtWinFrameMat', '#5c4028', 0.88);
         placeProp(winRoundC, 'dt_lean_window', -12.6, 0, 19.2, 1.4, 1.6, 0.25, Math.PI / 2, -0.18, winFrameMat);
       }
+
+      // Interior & porch furnishing for the 1-story gable house at (-27, 0, 0)
+      if (carpet1C) placeProp(carpet1C, 'dt_gab_rug', -26.8, 0.02, 0.2, 2.8, 0.05, 2.4, 0);
+      if (tableC) placeProp(tableC, 'dt_gab_table', -28.6, 0.02, 1.5, 1.4, 0.8, 0.95, Math.PI / 2, 0, undefined, false, true);
+      if (stoolC) this.registerMovable(placeProp(stoolC, 'dt_gab_stool', -27.7, 0.02, 1.5, 0.55, 0.68, 0.55, 0.3, 0, oldStoolMat), 0.02, 0);
+      if (lightDeskC) this.registerMovable(placeProp(lightDeskC, 'dt_gab_lamp', -28.6, 0.82, 1.8, 0.32, 0.42, 0.32, 0), 0.02, 0);
+      if (shortClosetC) placeProp(shortClosetC, 'dt_gab_cab', -28.9, 0.02, -2.5, 1.2, 1.5, 0.7, Math.PI / 2, 0, oldCabMat, false, true);
+      if (plantC) placeProp(plantC, 'dt_gab_planter', -23.0, 0, 2.1, 0.85, 0.75, 0.85, 0, 0, undefined, false, true);
+      if (crateC) placeProp(crateC, 'dt_gab_crate', -23.0, 0, -2.2, 0.85, 0.85, 0.85, 0.15, 0, crateMat, false, true);
 
       // Two climb-back-in exterior ladders on the east fence (both ladder_sectioned.jpg & ladder_wooden2.jpg)
       const ladderSectionedMat = this.makeTexMat('dtFenceLadderSecMat', 'props/ladder_sectioned.jpg', 1, 1, 0.72);
