@@ -148,11 +148,6 @@ export class ArenaEngine {
     destroyed: boolean;
     smokeAt: number;
   }> = [];
-  private carDebrisContainers: {
-    bumper: Awaited<ReturnType<typeof SceneLoader.LoadAssetContainerAsync>> | null;
-    tire: Awaited<ReturnType<typeof SceneLoader.LoadAssetContainerAsync>> | null;
-  } = { bumper: null, tire: null };
-  private charredCarMat: PBRMaterial | null = null;
   private fireballs: Array<{
     mesh: Mesh;
     mat: StandardMaterial;
@@ -163,6 +158,8 @@ export class ArenaEngine {
   }> = [];
   private bulletHoles: Array<{ mesh: Mesh; expiresAt: number }> = [];
   private bulletHoleMat: PBRMaterial | null = null;
+  private woodBulletHoleMat: PBRMaterial | null = null;
+  private softBulletHoleMat: PBRMaterial | null = null;
   private streetRat: {
     root: TransformNode;
     state: 'wait' | 'run' | 'dead';
@@ -1405,7 +1402,30 @@ export class ArenaEngine {
     }
   }
 
-  private spawnBulletHole(hitPoint: Vector3, normal: Vector3, now: number) {
+  private getBulletHoleType(meshName: string): 'wood' | 'soft' | 'default' {
+    const n = meshName.toLowerCase();
+    if (
+      n.includes('bed') || n.includes('couch') || n.includes('sofa') ||
+      n.includes('rug') || n.includes('trash') || n.includes('compost')
+    ) {
+      return 'soft';
+    }
+    if (
+      n.includes('tree') || n.includes('stump') || n.includes('crate') ||
+      n.includes('step') || n.includes('tread') || n.includes('rail') ||
+      n.includes('f2_main') || n.includes('f2_land') || n.includes('yard_fence') ||
+      n.includes('ladder_wooden') || n === 'sp_ladder' || n.includes('table') ||
+      n.includes('rtbl') || n.includes('closet') || n.includes('drawer') ||
+      n.includes('night') || n.includes('desk') || n.includes('kcab') ||
+      n.includes('old_cab') || n.includes('lean_window') || n.includes('lintel') ||
+      n.includes('winh') || n.includes('gab_dh') || n.includes('gab_wh')
+    ) {
+      return 'wood';
+    }
+    return 'default';
+  }
+
+  private spawnBulletHole(hitPoint: Vector3, normal: Vector3, now: number, hitMeshName: string) {
     if (!this.bulletHoleMat) {
       const tex = new Texture('/assets/textures/bullet_hole.png', this.scene);
       tex.hasAlpha = true;
@@ -1418,12 +1438,79 @@ export class ArenaEngine {
       mat.backFaceCulling = false;
       this.bulletHoleMat = mat;
     }
-    const size = this.weapon === 'sniper' ? 0.22 : 0.16;
+    if (!this.woodBulletHoleMat) {
+      const wTex = new DynamicTexture('woodBulletHoleTex', 128, this.scene, true);
+      const wCtx = wTex.getContext() as unknown as CanvasRenderingContext2D;
+      wCtx.clearRect(0, 0, 128, 128);
+      // Splintered tan/brown wood fibers radiating from dark center puncture
+      const splinters = [
+        [-38, -6, 38, 6, '#b08354', 10],
+        [-32, -16, 30, 14, '#7c532e', 7],
+        [-28, 14, 34, -12, '#9c6e42', 6],
+        [-18, -28, 18, 28, '#5c3c20', 5],
+      ] as Array<[number, number, number, number, string, number]>;
+      wCtx.lineCap = 'round';
+      for (const [x1, y1, x2, y2, col, lw] of splinters) {
+        wCtx.strokeStyle = col;
+        wCtx.lineWidth = lw;
+        wCtx.beginPath();
+        wCtx.moveTo(64 + x1, 64 + y1);
+        wCtx.lineTo(64 + x2, 64 + y2);
+        wCtx.stroke();
+      }
+      wCtx.fillStyle = '#1c120b';
+      wCtx.beginPath();
+      wCtx.arc(64, 64, 22, 0, Math.PI * 2);
+      wCtx.fill();
+      wCtx.fillStyle = '#090603';
+      wCtx.beginPath();
+      wCtx.arc(64, 64, 14, 0, Math.PI * 2);
+      wCtx.fill();
+      wTex.update();
+      wTex.hasAlpha = true;
+      const wMat = new PBRMaterial('woodBulletHoleMat', this.scene);
+      wMat.albedoTexture = wTex;
+      wMat.useAlphaFromAlbedoTexture = true;
+      wMat.transparencyMode = PBRMaterial.PBRMATERIAL_ALPHABLEND;
+      wMat.roughness = 0.92;
+      wMat.metallic = 0.0;
+      wMat.backFaceCulling = false;
+      this.woodBulletHoleMat = wMat;
+    }
+    if (!this.softBulletHoleMat) {
+      const sTex = new DynamicTexture('softBulletHoleTex', 64, this.scene, true);
+      const sCtx = sTex.getContext() as unknown as CanvasRenderingContext2D;
+      sCtx.clearRect(0, 0, 64, 64);
+      const grad = sCtx.createRadialGradient(32, 32, 8, 32, 32, 26);
+      grad.addColorStop(0, 'rgba(8, 8, 10, 0.96)');
+      grad.addColorStop(0.65, 'rgba(18, 18, 22, 0.85)');
+      grad.addColorStop(1, 'rgba(18, 18, 22, 0)');
+      sCtx.fillStyle = grad;
+      sCtx.beginPath();
+      sCtx.arc(32, 32, 26, 0, Math.PI * 2);
+      sCtx.fill();
+      sTex.update();
+      sTex.hasAlpha = true;
+      const sMat = new PBRMaterial('softBulletHoleMat', this.scene);
+      sMat.albedoTexture = sTex;
+      sMat.useAlphaFromAlbedoTexture = true;
+      sMat.transparencyMode = PBRMaterial.PBRMATERIAL_ALPHABLEND;
+      sMat.roughness = 0.98;
+      sMat.metallic = 0.0;
+      sMat.backFaceCulling = false;
+      this.softBulletHoleMat = sMat;
+    }
+
+    const kind = this.getBulletHoleType(hitMeshName);
+    const size =
+      kind === 'soft'
+        ? (this.weapon === 'sniper' ? 0.075 : 0.055)
+        : (this.weapon === 'sniper' ? 0.11 : 0.08);
     const hole = MeshBuilder.CreatePlane(`bullet_hole_${Math.round(now)}_${Math.random()}`, { size }, this.scene);
     hole.position.copyFrom(hitPoint).addInPlace(normal.scale(0.015));
     hole.lookAt(hitPoint.add(normal.scale(2)));
     hole.rotate(Axis.Z, Math.random() * Math.PI * 2, Space.LOCAL);
-    hole.material = this.bulletHoleMat;
+    hole.material = kind === 'wood' ? this.woodBulletHoleMat : kind === 'soft' ? this.softBulletHoleMat : this.bulletHoleMat;
     hole.isPickable = false;
     this.bulletHoles.push({ mesh: hole, expiresAt: now + 5500 });
     if (this.bulletHoles.length > 48) {
@@ -1844,10 +1931,6 @@ export class ArenaEngine {
         if (washerC) placeProp(washerC, `dt_washer2_${idx}`, cx - dir * 1.4, 3.6, cz + 3.9, 0.8, 1.0, 0.8, Math.PI, 0, steelMat, false, true);
         if (towelC) placeProp(towelC, `dt_towel2_${idx}`, cx + dir * 1.8, 4.6, cz + 4.6, 0.6, 0.7, 0.15, Math.PI);
       });
-
-      this.carDebrisContainers = { bumper: bumperC, tire: tireC };
-      this.charredCarMat = makeMat('dtCharredCarMat', '#2a2826', 0.88, 0.3);
-      this.charredCarMat.emissiveColor = Color3.FromHexString('#290e04');
 
       const carList = [copC, car1C, suvC, car2C].filter((c): c is PropCont => c !== null);
       let dtCarIdx = 0;
@@ -3085,86 +3168,11 @@ export class ArenaEngine {
     const reactHit = this.scene.pickWithRay(ray, (m) => m.metadata?.reactId !== undefined);
     if (reactHit?.hit && reactHit.pickedMesh && reactHit.distance < 85) {
       const rp = this.reactProps[reactHit.pickedMesh.metadata.reactId as number];
-      if (rp && !rp.destroyed && rp.kind === 'car') {
-        rp.hp -= spec.damage;
+      if (rp && rp.kind === 'car') {
         const hitPos = reactHit.pickedPoint ?? rp.basePos.add(new Vector3(0, rp.halfExtents.y, 0));
-        rp.shakeVel.x += (Math.random() - 0.5) * 0.45;
-        rp.shakeVel.y += (Math.random() - 0.5) * 0.45;
-        this.spawnBurst(hitPos, ['#fbbf24', '#fde047', '#f97316'], 9, 4.2, 0.03, 260, 1.2);
-
-        if (rp.hp <= 0) {
-          rp.destroyed = true;
-          const center = rp.basePos.add(new Vector3(0, rp.halfExtents.y, 0));
-
-          // Expanding fiery core + dark smoke cloud spheres for a realistic car explosion
-          const spawnBall = (color: string, life: number, startScale: number, endScale: number, yOff: number, alpha: number) => {
-            const mat = new StandardMaterial(`expBall_${Math.round(now)}_${Math.random()}`, this.scene);
-            mat.emissiveColor = Color3.FromHexString(color);
-            mat.disableLighting = true;
-            mat.alpha = alpha;
-            const sphere = MeshBuilder.CreateSphere('expSphere', { diameter: 1, segments: 10 }, this.scene);
-            sphere.position.set(center.x + (Math.random() - 0.5) * 0.6, center.y + yOff, center.z + (Math.random() - 0.5) * 0.6);
-            sphere.scaling.setAll(startScale);
-            sphere.material = mat;
-            this.fireballs.push({ mesh: sphere, mat, expiresAt: now + life, maxLife: life, startScale, endScale });
-          };
-          spawnBall('#fef08a', 260, 0.6, 3.2, 0.2, 0.92);
-          spawnBall('#f97316', 420, 0.9, 4.4, 0.45, 0.82);
-          spawnBall('#1f2937', 780, 1.1, 5.2, 1.1, 0.72);
-          spawnBall('#111827', 920, 0.9, 4.8, 1.7, 0.65);
-
-          this.spawnBurst(center, ['#fbbf24', '#f97316', '#ef4444'], 24, 9.5, 0.08, 520, 1.9);
-          this.spawnBurst(center.add(new Vector3(0, 0.6, 0)), ['#1f2937', '#111827', '#374151'], 18, 4.5, 0.22, 820, 2.4);
-
-          for (const m of rp.root.getChildMeshes()) {
-            m.useVertexColors = false;
-            m.setEnabled(true);
-            m.isVisible = true;
-            if (this.charredCarMat) m.material = this.charredCarMat;
-          }
-          rp.root.position.y = -0.04;
-          rp.baseRot.z = 0.06;
-          rp.root.rotation.z = 0.06;
-          if (rp.boxId) this.disabledBoxIds.add(rp.boxId);
-          this.solidPropBounds.push({
-            minX: rp.basePos.x - rp.halfExtents.x,
-            maxX: rp.basePos.x + rp.halfExtents.x,
-            minY: 0,
-            maxY: 0.72,
-            minZ: rp.basePos.z - rp.halfExtents.z,
-            maxZ: rp.basePos.z + rp.halfExtents.z,
-          });
-          const spawnCarPart = (
-            cont: Awaited<ReturnType<typeof SceneLoader.LoadAssetContainerAsync>> | null,
-            tag: string,
-            w: number,
-            h: number,
-            d: number,
-            vx: number,
-            vz: number,
-          ) => {
-            if (!cont) return;
-            const inst = cont.instantiateModelsToScene((n) => `${tag}_${n}`, false);
-            const part = new TransformNode(tag, this.scene);
-            for (const r of inst.rootNodes) r.parent = part;
-            for (const m of part.getChildMeshes()) {
-              m.useVertexColors = false;
-              if (this.charredCarMat) m.material = this.charredCarMat;
-            }
-            part.scaling.set(w, h, d);
-            part.position.copyFrom(center);
-            this.registerMovable(part, 0, h * 0.4);
-            const mp = this.movableProps[this.movableProps.length - 1];
-            if (mp) {
-              mp.vel.set(vx, 5.2 + Math.random() * 2.2, vz);
-              mp.angVel.set((Math.random() - 0.5) * 10, (Math.random() - 0.5) * 10, (Math.random() - 0.5) * 10);
-            }
-          };
-          const ts = Math.round(now);
-          spawnCarPart(this.carDebrisContainers.tire, `car_debris_tire1_${ts}`, 0.7, 0.35, 0.7, 4.5, -3.2);
-          spawnCarPart(this.carDebrisContainers.tire, `car_debris_tire2_${ts}`, 0.7, 0.35, 0.7, -4.2, 3.6);
-          spawnCarPart(this.carDebrisContainers.bumper, `car_debris_bump_${ts}`, 1.2, 0.35, 0.5, -3.0, -4.5);
-        }
+        rp.shakeVel.x += (Math.random() - 0.5) * 0.35;
+        rp.shakeVel.y += (Math.random() - 0.5) * 0.35;
+        this.spawnBurst(hitPos, ['#fbbf24', '#fde047', '#f97316'], 6, 3.8, 0.024, 220, 1.1);
       }
     }
 
@@ -3178,7 +3186,10 @@ export class ArenaEngine {
       if (m.metadata?.isRat || m.metadata?.movableIndex !== undefined) return false;
       const n = m.name;
       if (
-        n === 'sky' || n.startsWith('muzzle') || n.startsWith('tracer') ||
+        n === 'sky' || n === 'floor' || n === 'outerFloor' ||
+        n === 'dt_gravel_side' || n === 'dt_avenue' || n === 'dt_street_2lane' ||
+        n.startsWith('dt_patio_') || n.startsWith('dt_floor1_') || n === 'dt_gab_floor' ||
+        n.startsWith('muzzle') || n.startsWith('tracer') ||
         n.startsWith('spark') || n === 'expSphere' || n.startsWith('bullet_hole_') ||
         n.startsWith('big_grass_')
       ) {
@@ -3186,9 +3197,9 @@ export class ArenaEngine {
       }
       return true;
     });
-    if (holeHit?.hit && holeHit.pickedPoint && holeHit.distance < 85) {
+    if (holeHit?.hit && holeHit.pickedMesh && holeHit.pickedPoint && holeHit.distance < 85) {
       const normal = holeHit.getNormal(true, true)?.normalize() ?? forward.scale(-1);
-      this.spawnBulletHole(holeHit.pickedPoint, normal, now);
+      this.spawnBulletHole(holeHit.pickedPoint, normal, now, holeHit.pickedMesh.name);
     }
     const origin: Vec3 = {
       x: this.camera.position.x,
@@ -3656,11 +3667,6 @@ export class ArenaEngine {
           rp.shakeVel.y += (-rz * 42 - rp.shakeVel.y * 8) * dt;
           rp.root.rotation.x = rp.baseRot.x + rx + rp.shakeVel.x * dt;
           rp.root.rotation.z = rp.baseRot.z + rz + rp.shakeVel.y * dt;
-        }
-        if (rp.kind === 'car' && !rp.destroyed && rp.hp < rp.maxHp * 0.5 && now >= rp.smokeAt) {
-          rp.smokeAt = now + 150;
-          const hoodPos = rp.basePos.add(new Vector3((Math.random() - 0.5) * 0.7, rp.halfExtents.y * 1.4, (Math.random() - 0.5) * 0.7));
-          this.spawnBurst(hoodPos, ['#374151', '#4b5563', '#f97316'], 2, 0.8, 0.09, 520, 2.2);
         }
       }
     }
