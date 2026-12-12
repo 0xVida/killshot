@@ -1531,9 +1531,9 @@ export class ArenaEngine {
         this.woodChipMats.push(m);
       }
     }
-    // Physical matte wood splinters & fine sawdust specks tumbling outward (no expanding smoke/explosion spheres)
-    for (let i = 0; i < 11; i++) {
-      const isSpeck = i >= 7;
+    // Physical matte wood splinters & fine sawdust specks tumbling outward (halved count)
+    for (let i = 0; i < 5; i++) {
+      const isSpeck = i >= 3;
       const chip = MeshBuilder.CreateBox(
         `wood_chip_${Math.round(now)}_${i}`,
         {
@@ -3216,7 +3216,7 @@ export class ArenaEngine {
         const hitPos = reactHit.pickedPoint ?? rp.basePos.add(new Vector3(0, rp.halfExtents.y, 0));
         rp.shakeVel.x += (Math.random() - 0.5) * 0.35;
         rp.shakeVel.y += (Math.random() - 0.5) * 0.35;
-        this.spawnBurst(hitPos, ['#9ca3af', '#cbd5e1', '#64748b', '#e5e7eb'], 4, 1.9, 0.014, 150, 0.45);
+        this.spawnBurst(hitPos, ['#9ca3af', '#cbd5e1', '#64748b', '#e5e7eb'], 2, 1.8, 0.013, 140, 0.4);
       }
     }
 
