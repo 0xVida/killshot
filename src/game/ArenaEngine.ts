@@ -3172,7 +3172,7 @@ export class ArenaEngine {
         const hitPos = reactHit.pickedPoint ?? rp.basePos.add(new Vector3(0, rp.halfExtents.y, 0));
         rp.shakeVel.x += (Math.random() - 0.5) * 0.35;
         rp.shakeVel.y += (Math.random() - 0.5) * 0.35;
-        this.spawnBurst(hitPos, ['#fbbf24', '#fde047', '#f97316'], 6, 3.8, 0.024, 220, 1.1);
+        this.spawnBurst(hitPos, ['#9ca3af', '#cbd5e1', '#64748b', '#e5e7eb'], 4, 1.9, 0.014, 150, 0.45);
       }
     }
 
@@ -3200,6 +3200,17 @@ export class ArenaEngine {
     if (holeHit?.hit && holeHit.pickedMesh && holeHit.pickedPoint && holeHit.distance < 85) {
       const normal = holeHit.getNormal(true, true)?.normalize() ?? forward.scale(-1);
       this.spawnBulletHole(holeHit.pickedPoint, normal, now, holeHit.pickedMesh.name);
+      if (this.getBulletHoleType(holeHit.pickedMesh.name) === 'wood') {
+        this.spawnBurst(
+          holeHit.pickedPoint.add(normal.scale(0.03)),
+          ['#b08354', '#8b5a2b', '#6b4423'],
+          6,
+          2.2,
+          0.018,
+          260,
+          0.6,
+        );
+      }
     }
     const origin: Vec3 = {
       x: this.camera.position.x,
