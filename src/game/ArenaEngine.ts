@@ -160,6 +160,8 @@ export class ArenaEngine {
   private bulletHoleMat: PBRMaterial | null = null;
   private woodBulletHoleMat: PBRMaterial | null = null;
   private softBulletHoleMat: PBRMaterial | null = null;
+  private woodChipMats: PBRMaterial[] = [];
+  private sawdustPuffs: Array<{ mesh: Mesh; vel: Vector3; rotVel: Vector3; mat: PBRMaterial; expiresAt: number; maxLife: number }> = [];
   private streetRat: {
     root: TransformNode;
     state: 'wait' | 'run' | 'dead';
@@ -1516,6 +1518,71 @@ export class ArenaEngine {
     if (this.bulletHoles.length > 48) {
       const oldest = this.bulletHoles.shift();
       oldest?.mesh.dispose();
+    }
+  }
+
+  private spawnWoodSawmillChips(pos: Vector3, normal: Vector3, now: number) {
+    if (this.woodChipMats.length === 0) {
+      for (const [idx, hex] of ['#cfa678', '#b08354', '#8b5a2b', '#dfc19b'].entries()) {
+        const m = new PBRMaterial(`woodChipMat_${idx}`, this.scene);
+        m.albedoColor = Color3.FromHexString(hex);
+        m.roughness = 0.94;
+        m.metallic = 0.0;
+        this.woodChipMats.push(m);
+      }
+    }
+    // Physical matte wood splinters & shavings tumbling outward
+    for (let i = 0; i < 7; i++) {
+      const chip = MeshBuilder.CreateBox(
+        `wood_chip_${Math.round(now)}_${i}`,
+        {
+          width: 0.022 + Math.random() * 0.028,
+          height: 0.006 + Math.random() * 0.006,
+          depth: 0.01 + Math.random() * 0.012,
+        },
+        this.scene,
+      );
+      chip.position.copyFrom(pos).addInPlace(normal.scale(0.03));
+      chip.rotation.set(Math.random() * Math.PI, Math.random() * Math.PI, Math.random() * Math.PI);
+      const mat = this.woodChipMats[i % this.woodChipMats.length];
+      chip.material = mat;
+      chip.isPickable = false;
+      this.sawdustPuffs.push({
+        mesh: chip,
+        vel: new Vector3(
+          normal.x * (1.2 + Math.random() * 1.4) + (Math.random() - 0.5) * 1.8,
+          0.6 + Math.random() * 1.4,
+          normal.z * (1.2 + Math.random() * 1.4) + (Math.random() - 0.5) * 1.8,
+        ),
+        rotVel: new Vector3((Math.random() - 0.5) * 14, (Math.random() - 0.5) * 14, (Math.random() - 0.5) * 14),
+        mat,
+        expiresAt: now + 520 + Math.random() * 220,
+        maxLife: 740,
+      });
+    }
+    // Fine airborne sawdust cloud particles drifting slowly
+    for (let i = 0; i < 5; i++) {
+      const dustMat = new PBRMaterial(`sawdustMat_${Math.round(now)}_${i}`, this.scene);
+      dustMat.albedoColor = Color3.FromHexString('#d6b993');
+      dustMat.roughness = 1.0;
+      dustMat.metallic = 0.0;
+      dustMat.alpha = 0.55;
+      const dust = MeshBuilder.CreateSphere(`sawdust_${Math.round(now)}_${i}`, { diameter: 0.045 + Math.random() * 0.035, segments: 6 }, this.scene);
+      dust.position.copyFrom(pos).addInPlace(normal.scale(0.05));
+      dust.material = dustMat;
+      dust.isPickable = false;
+      this.sawdustPuffs.push({
+        mesh: dust,
+        vel: new Vector3(
+          normal.x * 0.5 + (Math.random() - 0.5) * 0.9,
+          0.25 + Math.random() * 0.5,
+          normal.z * 0.5 + (Math.random() - 0.5) * 0.9,
+        ),
+        rotVel: new Vector3(0, 0, 0),
+        mat: dustMat,
+        expiresAt: now + 450,
+        maxLife: 450,
+      });
     }
   }
 
@@ -3201,15 +3268,7 @@ export class ArenaEngine {
       const normal = holeHit.getNormal(true, true)?.normalize() ?? forward.scale(-1);
       this.spawnBulletHole(holeHit.pickedPoint, normal, now, holeHit.pickedMesh.name);
       if (this.getBulletHoleType(holeHit.pickedMesh.name) === 'wood') {
-        this.spawnBurst(
-          holeHit.pickedPoint.add(normal.scale(0.03)),
-          ['#b08354', '#8b5a2b', '#6b4423'],
-          6,
-          2.2,
-          0.018,
-          260,
-          0.6,
-        );
+        this.spawnWoodSawmillChips(holeHit.pickedPoint, normal, now);
       }
     }
     const origin: Vec3 = {
@@ -3564,6 +3623,25 @@ export class ArenaEngine {
       if (now > this.bulletHoles[i].expiresAt) {
         this.bulletHoles[i].mesh.dispose();
         this.bulletHoles.splice(i, 1);
+      }
+    }
+
+    for (let i = this.sawdustPuffs.length - 1; i >= 0; i--) {
+      const p = this.sawdustPuffs[i];
+      const rem = p.expiresAt - now;
+      if (rem <= 0) {
+        p.mesh.dispose();
+        if (p.mesh.name.startsWith('sawdust_')) p.mat.dispose();
+        this.sawdustPuffs.splice(i, 1);
+      } else if (p.mesh.name.startsWith('sawdust_')) {
+        p.mesh.position.addInPlace(p.vel.scale(dt));
+        p.vel.scaleInPlace(Math.max(0, 1 - dt * 3));
+        p.mesh.scaling.addInPlace(new Vector3(dt * 2.2, dt * 2.2, dt * 2.2));
+        p.mat.alpha = Math.max(0, (rem / p.maxLife) * 0.55);
+      } else {
+        p.vel.y -= 11 * dt;
+        p.mesh.position.addInPlace(p.vel.scale(dt));
+        p.mesh.rotation.addInPlace(p.rotVel.scale(dt));
       }
     }
 
