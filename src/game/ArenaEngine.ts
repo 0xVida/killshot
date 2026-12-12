@@ -1531,14 +1531,15 @@ export class ArenaEngine {
         this.woodChipMats.push(m);
       }
     }
-    // Physical matte wood splinters & shavings tumbling outward
-    for (let i = 0; i < 7; i++) {
+    // Physical matte wood splinters & fine sawdust specks tumbling outward (no expanding smoke/explosion spheres)
+    for (let i = 0; i < 11; i++) {
+      const isSpeck = i >= 7;
       const chip = MeshBuilder.CreateBox(
         `wood_chip_${Math.round(now)}_${i}`,
         {
-          width: 0.022 + Math.random() * 0.028,
-          height: 0.006 + Math.random() * 0.006,
-          depth: 0.01 + Math.random() * 0.012,
+          width: isSpeck ? 0.009 : 0.02 + Math.random() * 0.025,
+          height: isSpeck ? 0.005 : 0.005 + Math.random() * 0.005,
+          depth: isSpeck ? 0.007 : 0.009 + Math.random() * 0.01,
         },
         this.scene,
       );
@@ -1550,38 +1551,14 @@ export class ArenaEngine {
       this.sawdustPuffs.push({
         mesh: chip,
         vel: new Vector3(
-          normal.x * (1.2 + Math.random() * 1.4) + (Math.random() - 0.5) * 1.8,
-          0.6 + Math.random() * 1.4,
-          normal.z * (1.2 + Math.random() * 1.4) + (Math.random() - 0.5) * 1.8,
+          normal.x * (1.1 + Math.random() * 1.4) + (Math.random() - 0.5) * 1.6,
+          0.5 + Math.random() * 1.2,
+          normal.z * (1.1 + Math.random() * 1.4) + (Math.random() - 0.5) * 1.6,
         ),
         rotVel: new Vector3((Math.random() - 0.5) * 14, (Math.random() - 0.5) * 14, (Math.random() - 0.5) * 14),
         mat,
-        expiresAt: now + 520 + Math.random() * 220,
-        maxLife: 740,
-      });
-    }
-    // Fine airborne sawdust cloud particles drifting slowly
-    for (let i = 0; i < 5; i++) {
-      const dustMat = new PBRMaterial(`sawdustMat_${Math.round(now)}_${i}`, this.scene);
-      dustMat.albedoColor = Color3.FromHexString('#d6b993');
-      dustMat.roughness = 1.0;
-      dustMat.metallic = 0.0;
-      dustMat.alpha = 0.55;
-      const dust = MeshBuilder.CreateSphere(`sawdust_${Math.round(now)}_${i}`, { diameter: 0.045 + Math.random() * 0.035, segments: 6 }, this.scene);
-      dust.position.copyFrom(pos).addInPlace(normal.scale(0.05));
-      dust.material = dustMat;
-      dust.isPickable = false;
-      this.sawdustPuffs.push({
-        mesh: dust,
-        vel: new Vector3(
-          normal.x * 0.5 + (Math.random() - 0.5) * 0.9,
-          0.25 + Math.random() * 0.5,
-          normal.z * 0.5 + (Math.random() - 0.5) * 0.9,
-        ),
-        rotVel: new Vector3(0, 0, 0),
-        mat: dustMat,
-        expiresAt: now + 450,
-        maxLife: 450,
+        expiresAt: now + 480 + Math.random() * 200,
+        maxLife: 680,
       });
     }
   }
