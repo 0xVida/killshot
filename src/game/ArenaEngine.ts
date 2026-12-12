@@ -20,6 +20,7 @@ import {
   Scene,
   SceneLoader,
   ShadowGenerator,
+  Space,
   StandardMaterial,
   Texture,
   TransformNode,
@@ -160,6 +161,8 @@ export class ArenaEngine {
     startScale: number;
     endScale: number;
   }> = [];
+  private bulletHoles: Array<{ mesh: Mesh; expiresAt: number }> = [];
+  private bulletHoleMat: PBRMaterial | null = null;
   private streetRat: {
     root: TransformNode;
     state: 'wait' | 'run' | 'dead';
@@ -1399,6 +1402,33 @@ export class ArenaEngine {
       const wh = MeshBuilder.CreateBox(`dt_gab_wh_${wz}`, { width: 1.19, height: 1.0, depth: 0.42 }, this.scene);
       wh.position.set(-27, 3.1, wz);
       wh.material = trimMat;
+    }
+  }
+
+  private spawnBulletHole(hitPoint: Vector3, normal: Vector3, now: number) {
+    if (!this.bulletHoleMat) {
+      const tex = new Texture('/assets/textures/bullet_hole.png', this.scene);
+      tex.hasAlpha = true;
+      const mat = new PBRMaterial('bulletHoleMat', this.scene);
+      mat.albedoTexture = tex;
+      mat.useAlphaFromAlbedoTexture = true;
+      mat.transparencyMode = PBRMaterial.PBRMATERIAL_ALPHABLEND;
+      mat.roughness = 0.9;
+      mat.metallic = 0.0;
+      mat.backFaceCulling = false;
+      this.bulletHoleMat = mat;
+    }
+    const size = this.weapon === 'sniper' ? 0.22 : 0.16;
+    const hole = MeshBuilder.CreatePlane(`bullet_hole_${Math.round(now)}_${Math.random()}`, { size }, this.scene);
+    hole.position.copyFrom(hitPoint).addInPlace(normal.scale(0.015));
+    hole.lookAt(hitPoint.add(normal.scale(2)));
+    hole.rotate(Axis.Z, Math.random() * Math.PI * 2, Space.LOCAL);
+    hole.material = this.bulletHoleMat;
+    hole.isPickable = false;
+    this.bulletHoles.push({ mesh: hole, expiresAt: now + 5500 });
+    if (this.bulletHoles.length > 48) {
+      const oldest = this.bulletHoles.shift();
+      oldest?.mesh.dispose();
     }
   }
 
@@ -3137,6 +3167,29 @@ export class ArenaEngine {
         }
       }
     }
+
+    const fpSet = new Set<Mesh>();
+    if (this.fpMixamoRoot) {
+      for (const m of this.fpMixamoRoot.getChildMeshes()) fpSet.add(m as Mesh);
+    }
+    for (const m of this.weaponRoot.getChildMeshes()) fpSet.add(m as Mesh);
+    const holeHit = this.scene.pickWithRay(ray, (m) => {
+      if (!m.isVisible || !m.isEnabled() || fpSet.has(m as Mesh)) return false;
+      if (m.metadata?.isRat || m.metadata?.movableIndex !== undefined) return false;
+      const n = m.name;
+      if (
+        n === 'sky' || n.startsWith('muzzle') || n.startsWith('tracer') ||
+        n.startsWith('spark') || n === 'expSphere' || n.startsWith('bullet_hole_') ||
+        n.startsWith('big_grass_')
+      ) {
+        return false;
+      }
+      return true;
+    });
+    if (holeHit?.hit && holeHit.pickedPoint && holeHit.distance < 85) {
+      const normal = holeHit.getNormal(true, true)?.normalize() ?? forward.scale(-1);
+      this.spawnBulletHole(holeHit.pickedPoint, normal, now);
+    }
     const origin: Vec3 = {
       x: this.camera.position.x,
       y: this.camera.position.y,
@@ -3482,6 +3535,13 @@ export class ArenaEngine {
         fb.mesh.scaling.setAll(sc);
         fb.mesh.position.y += dt * 1.4;
         fb.mat.alpha = Math.max(0, (1 - p) * 0.9);
+      }
+    }
+
+    for (let i = this.bulletHoles.length - 1; i >= 0; i--) {
+      if (now > this.bulletHoles[i].expiresAt) {
+        this.bulletHoles[i].mesh.dispose();
+        this.bulletHoles.splice(i, 1);
       }
     }
 
