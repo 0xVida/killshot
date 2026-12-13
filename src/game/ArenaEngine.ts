@@ -123,8 +123,7 @@ export class ArenaEngine {
   private goodFrameStreak = 0;
   private lastDynChangeAt = 0;
   private dynWarmup = 45;
-  private bulletHolePool: Array<{ mesh: Mesh; expiresAt: number }> = [];
-  private bulletHoleCursor = 0;
+  private bulletHoles: Array<{ mesh: Mesh; expiresAt: number }> = [];
   private ladderZones: Array<{
     minX: number;
     maxX: number;
@@ -258,8 +257,6 @@ export class ArenaEngine {
       this.applyRenderScale();
     }
     this.scene = new Scene(this.engine);
-    this.scene.autoClear = false;
-    this.scene.autoClearDepthAndStencil = true;
     this.scene.skipPointerMovePicking = true;
     this.scene.useRightHandedSystem = true;
     this.scene.clearColor = new Color4(0.74, 0.78, 0.82, 1);
@@ -399,15 +396,6 @@ export class ArenaEngine {
           n.startsWith('rat_') || n.startsWith('bullet_hole_') || n.startsWith('wood_chip_')
         ) {
           continue;
-        }
-        if (
-          n.startsWith('dt_cornice_') || n.startsWith('dt_lintel_') || n.startsWith('dt_winh_') ||
-          n.startsWith('wall_cap_') || n.startsWith('wall_pil_') || n.startsWith('dt_root_') ||
-          n.startsWith('dt_gab_shutter_') || n.startsWith('dt_gab_silltrim_') || n.startsWith('dt_gab_corner_') ||
-          n.startsWith('dt_step_') || n.startsWith('dt_tread_') || n.startsWith('dt_rail_') ||
-          n.startsWith('dt_toprail_') || n.startsWith('dt_toppost_')
-        ) {
-          m.isPickable = false;
         }
         m.freezeWorldMatrix();
       }
@@ -1688,24 +1676,17 @@ export class ArenaEngine {
       kind === 'soft'
         ? (this.weapon === 'sniper' ? 0.075 : 0.055)
         : (this.weapon === 'sniper' ? 0.11 : 0.08);
-    let slot: { mesh: Mesh; expiresAt: number };
-    if (this.bulletHolePool.length < 36) {
-      const hole = MeshBuilder.CreatePlane(`bullet_hole_${this.bulletHolePool.length}`, { size: 1 }, this.scene);
-      hole.isPickable = false;
-      slot = { mesh: hole, expiresAt: now + 5500 };
-      this.bulletHolePool.push(slot);
-    } else {
-      slot = this.bulletHolePool[this.bulletHoleCursor];
-      this.bulletHoleCursor = (this.bulletHoleCursor + 1) % this.bulletHolePool.length;
-    }
-    const hole = slot.mesh;
-    hole.scaling.set(size, size, 1);
+    const hole = MeshBuilder.CreatePlane(`bullet_hole_${Math.round(now)}_${Math.random()}`, { size }, this.scene);
     hole.position.copyFrom(hitPoint).addInPlace(normal.scale(0.015));
     hole.lookAt(hitPoint.add(normal.scale(2)));
     hole.rotate(Axis.Z, Math.random() * Math.PI * 2, Space.LOCAL);
     hole.material = kind === 'wood' ? this.woodBulletHoleMat : kind === 'soft' ? this.softBulletHoleMat : this.bulletHoleMat;
-    hole.setEnabled(true);
-    slot.expiresAt = now + 5500;
+    hole.isPickable = false;
+    this.bulletHoles.push({ mesh: hole, expiresAt: now + 5500 });
+    if (this.bulletHoles.length > 48) {
+      const oldest = this.bulletHoles.shift();
+      oldest?.mesh.dispose();
+    }
   }
 
   private spawnWoodSawmillChips(pos: Vector3, normal: Vector3, now: number) {
@@ -3865,10 +3846,10 @@ export class ArenaEngine {
       }
     }
 
-    for (let i = 0; i < this.bulletHolePool.length; i++) {
-      const slot = this.bulletHolePool[i];
-      if (slot.mesh.isEnabled() && now > slot.expiresAt) {
-        slot.mesh.setEnabled(false);
+    for (let i = this.bulletHoles.length - 1; i >= 0; i--) {
+      if (now > this.bulletHoles[i].expiresAt) {
+        this.bulletHoles[i].mesh.dispose();
+        this.bulletHoles.splice(i, 1);
       }
     }
 
