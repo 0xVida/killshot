@@ -3732,21 +3732,28 @@ export class ArenaEngine {
       if (mp.vel.lengthSquared() < 0.0004 && mp.angVel.lengthSquared() < 0.0004 && mp.node.position.y <= mp.floorY + mp.halfH + 0.35) continue;
       mp.vel.y -= 18 * dt;
 
-      const pad = Math.max(0.14, mp.halfH * 0.9);
+      mp.node.computeWorldMatrix(true);
+      const { min: initMin, max: initMax } = mp.node.getHierarchyBoundingVectors(true);
+      const halfX = Math.max(0.12, (initMax.x - initMin.x) * 0.5);
+      const halfZ = Math.max(0.12, (initMax.z - initMin.z) * 0.5);
+      const halfY = Math.max(0.08, (initMax.y - initMin.y) * 0.5);
+      const centerOffsetY = (initMin.y + initMax.y) * 0.5 - mp.node.position.y;
+      const pad = Math.max(halfX, halfZ);
       const subSteps = Math.max(1, Math.min(8, Math.ceil((mp.vel.length() * dt) / 0.14)));
       const subDt = dt / subSteps;
-      const hitsObstacle = (tx: number, tz: number, ty: number) => {
-        if (Math.abs(tx) > ARENA_HALF_SIZE - 0.7 || Math.abs(tz) > ARENA_HALF_SIZE - 0.7) return true;
+      const hitsObstacle = (tx: number, tz: number, posY: number) => {
+        if (Math.abs(tx) + halfX > ARENA_HALF_SIZE - 0.5 || Math.abs(tz) + halfZ > ARENA_HALF_SIZE - 0.5) return true;
+        const cy = posY + centerOffsetY;
         for (const b of ARENA_BOXES) {
           if (this.disabledBoxIds.has(b.id)) continue;
-          if (ty + pad <= b.y - b.h / 2 || ty - pad >= b.y + b.h / 2) continue;
-          if (Math.abs(tx - b.x) < b.w / 2 + pad && Math.abs(tz - b.z) < b.d / 2 + pad) {
+          if (cy + halfY <= b.y - b.h / 2 || cy - halfY >= b.y + b.h / 2) continue;
+          if (Math.abs(tx - b.x) < b.w / 2 + halfX && Math.abs(tz - b.z) < b.d / 2 + halfZ) {
             return true;
           }
         }
         for (const sb of this.solidPropBounds) {
-          if (ty + pad <= sb.minY || ty - pad >= sb.maxY) continue;
-          if (tx + pad > sb.minX && tx - pad < sb.maxX && tz + pad > sb.minZ && tz - pad < sb.maxZ) {
+          if (cy + halfY <= sb.minY || cy - halfY >= sb.maxY) continue;
+          if (tx + halfX > sb.minX && tx - halfX < sb.maxX && tz + halfZ > sb.minZ && tz - halfZ < sb.maxZ) {
             return true;
           }
         }
