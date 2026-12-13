@@ -103,6 +103,15 @@ export class ArenaEngine {
   private readyPhases = 0;
   private touchMove = new Vector2(0, 0);
   private touchJumpUntil = 0;
+  private readonly isMobile: boolean;
+  private sharedTracerArMat: StandardMaterial | null = null;
+  private sharedTracerSniperMat: StandardMaterial | null = null;
+  private sharedSparkMat: StandardMaterial | null = null;
+  private crosshairEl: HTMLElement | null = null;
+  private lastCrosshairKickPx = 0;
+  private frameCounter = 0;
+  private lastWallDist = 1.15;
+  private fpMeshSet = new Set<Mesh>();
   private ladderZones: Array<{
     minX: number;
     maxX: number;
@@ -226,8 +235,19 @@ export class ArenaEngine {
     this.canvas.style.display = 'block';
     container.appendChild(this.canvas);
 
-    this.engine = new Engine(this.canvas, true, { preserveDrawingBuffer: false, stencil: true });
+    this.isMobile =
+      typeof window !== 'undefined' &&
+      (/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) ||
+        window.matchMedia?.('(pointer: coarse)').matches);
+
+    this.engine = new Engine(this.canvas, !this.isMobile, { preserveDrawingBuffer: false, stencil: false });
+    if (this.isMobile) {
+      const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+      this.engine.setHardwareScalingLevel(Math.min(1.5, Math.max(1.25, dpr * 0.72)));
+    }
     this.scene = new Scene(this.engine);
+    this.scene.autoClear = false;
+    this.scene.autoClearDepthAndStencil = true;
     this.scene.useRightHandedSystem = true;
     this.scene.clearColor = new Color4(0.74, 0.78, 0.82, 1);
     this.scene.fogMode = Scene.FOGMODE_LINEAR;
@@ -303,38 +323,68 @@ export class ArenaEngine {
     skyDome.material = skyMat;
 
     const hemi = new HemisphericLight('hemi', new Vector3(0, 1, 0), this.scene);
-    hemi.intensity = 0.85;
+    hemi.intensity = this.isMobile ? 1.08 : 0.85;
     hemi.diffuse = new Color3(0.96, 0.95, 0.92);
-    hemi.groundColor = new Color3(0.48, 0.40, 0.30);
+    hemi.groundColor = this.isMobile ? new Color3(0.56, 0.48, 0.38) : new Color3(0.48, 0.40, 0.30);
 
     const sun = new DirectionalLight('sun', new Vector3(-0.45, -1, -0.35).normalize(), this.scene);
     sun.position = new Vector3(26, 42, 22);
     sun.intensity = 1.28;
     sun.diffuse = new Color3(1, 0.95, 0.86);
 
-    this.shadowGen = new ShadowGenerator(2048, sun);
-    this.shadowGen.usePercentageCloserFiltering = true;
+    this.shadowGen = new ShadowGenerator(this.isMobile ? 1024 : 2048, sun);
+    this.shadowGen.usePercentageCloserFiltering = !this.isMobile;
 
-    const glow = new GlowLayer('glow', this.scene, { blurKernelSize: 24 });
-    glow.intensity = 0.45;
+    if (this.isMobile) {
+      const ip = this.scene.imageProcessingConfiguration;
+      ip.toneMappingEnabled = true;
+      ip.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_ACES;
+      ip.contrast = 1.08;
+      ip.exposure = 1.04;
+    } else {
+      const glow = new GlowLayer('glow', this.scene, { blurKernelSize: 24 });
+      glow.intensity = 0.45;
 
-    const pipeline = new DefaultRenderingPipeline('defaultPipeline', true, this.scene, [this.camera]);
-    pipeline.fxaaEnabled = true;
-    pipeline.bloomEnabled = true;
-    pipeline.bloomThreshold = 0.94;
-    pipeline.bloomWeight = 0.14;
-    pipeline.bloomKernel = 32;
-    pipeline.imageProcessingEnabled = true;
-    pipeline.imageProcessing.toneMappingEnabled = true;
-    pipeline.imageProcessing.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_ACES;
-    pipeline.imageProcessing.contrast = 1.08;
-    pipeline.imageProcessing.exposure = 1.0;
+      const pipeline = new DefaultRenderingPipeline('defaultPipeline', true, this.scene, [this.camera]);
+      pipeline.fxaaEnabled = true;
+      pipeline.bloomEnabled = true;
+      pipeline.bloomThreshold = 0.94;
+      pipeline.bloomWeight = 0.14;
+      pipeline.bloomKernel = 32;
+      pipeline.imageProcessingEnabled = true;
+      pipeline.imageProcessing.toneMappingEnabled = true;
+      pipeline.imageProcessing.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_ACES;
+      pipeline.imageProcessing.contrast = 1.08;
+      pipeline.imageProcessing.exposure = 1.0;
+    }
   }
 
   private markPhaseReady() {
     this.readyPhases += 1;
     if (this.readyPhases >= 2 && !this.assetsReady) {
       this.assetsReady = true;
+      // Freeze static world matrices so Babylon skips per-frame matrix & bounding checks on static geometry
+      for (const m of this.scene.meshes) {
+        if (
+          m.parent === this.camera ||
+          m.parent === this.weaponRoot ||
+          m.parent === this.fpMixamoRoot ||
+          m.metadata?.movableIndex !== undefined ||
+          m.metadata?.isRat ||
+          m.metadata?.reactId !== undefined
+        ) {
+          continue;
+        }
+        const n = m.name;
+        if (
+          n.startsWith('op_') || n.startsWith('fp_') || n === 'muzzleFlash' ||
+          n === 'tracer' || n === 'spark' || n.startsWith('dt_fish_') ||
+          n.startsWith('rat_') || n.startsWith('bullet_hole_') || n.startsWith('wood_chip_')
+        ) {
+          continue;
+        }
+        m.freezeWorldMatrix();
+      }
       this.callbacks.onLoadingChange?.(false);
     }
   }
@@ -361,12 +411,17 @@ export class ArenaEngine {
         vmLight.intensity = 0.28;
         vmLight.range = 2.0;
         vmLight.diffuse = new Color3(1.0, 0.96, 0.90);
+        vmLight.includedOnlyMeshes = fpOp.root.getChildMeshes();
 
-        const vmRim = new PointLight('fp_vm_rim', new Vector3(-0.26, 0.18, -0.25), this.scene);
-        vmRim.parent = this.camera;
-        vmRim.intensity = 0.25;
-        vmRim.range = 2.0;
-        vmRim.diffuse = new Color3(0.80, 0.88, 1.0);
+        let vmRim: PointLight | null = null;
+        if (!this.isMobile) {
+          vmRim = new PointLight('fp_vm_rim', new Vector3(-0.26, 0.18, -0.25), this.scene);
+          vmRim.parent = this.camera;
+          vmRim.intensity = 0.25;
+          vmRim.range = 2.0;
+          vmRim.diffuse = new Color3(0.80, 0.88, 1.0);
+          vmRim.includedOnlyMeshes = fpOp.root.getChildMeshes();
+        }
 
         const fpFingerNodes: TransformNode[] = [];
         let fpLeftArm: TransformNode | null = null;
@@ -416,6 +471,12 @@ export class ArenaEngine {
         this.fpMixamoGun.parent = this.camera;
         this.fpMixamoGun.rotation.set(-0.06, Math.PI / 2 + 0.26, 0);
         this.fpMixamoGun.position.set(0.105, -0.155, -0.25);
+        const vmMeshes = [...fpOp.root.getChildMeshes(), ...this.fpMixamoGun.getChildMeshes()];
+        vmLight.includedOnlyMeshes = vmMeshes;
+        if (vmRim) vmRim.includedOnlyMeshes = vmMeshes;
+        this.fpMeshSet.clear();
+        for (const m of vmMeshes) this.fpMeshSet.add(m as Mesh);
+        for (const m of this.weaponRoot.getChildMeshes()) this.fpMeshSet.add(m as Mesh);
         const idleAnim = this.fpMixamoAnims['Rifle_Aiming_Idle'];
         if (idleAnim) {
           idleAnim.start(true);
@@ -478,9 +539,14 @@ export class ArenaEngine {
 
   public addTouchLook(dx: number, dy: number) {
     if (!this.locked || !this.alive) return;
-    const sens = this.ads ? (this.weapon === 'sniper' ? 0.0036 : 0.0062) : 0.0095;
+    const speed = Math.hypot(dx, dy);
+    const accel = 1 + Math.min(1.15, speed * 0.032);
+    const sens = (this.ads ? (this.weapon === 'sniper' ? 0.0034 : 0.006) : 0.009) * accel;
     this.targetYaw -= dx * sens;
     this.targetPitch = Math.max(-Math.PI / 2.1, Math.min(Math.PI / 2.1, this.targetPitch - dy * sens));
+    // Apply directly to yaw/pitch on touch so there is zero exponential lag
+    this.yaw = this.targetYaw;
+    this.pitch = this.targetPitch;
   }
 
   public setTouchFire(active: boolean) {
@@ -584,10 +650,17 @@ export class ArenaEngine {
         { height: dist, diameter: weapon === 'sniper' ? 0.014 : 0.008 },
         this.scene,
       );
-      const tMat = new StandardMaterial('tMat', this.scene);
-      tMat.emissiveColor = weapon === 'sniper' ? new Color3(0.22, 0.75, 1) : new Color3(1, 0.85, 0.25);
-      tMat.disableLighting = true;
-      tracer.material = tMat;
+      if (!this.sharedTracerArMat) {
+        this.sharedTracerArMat = new StandardMaterial('tMatAr', this.scene);
+        this.sharedTracerArMat.emissiveColor = new Color3(1, 0.85, 0.25);
+        this.sharedTracerArMat.disableLighting = true;
+      }
+      if (!this.sharedTracerSniperMat) {
+        this.sharedTracerSniperMat = new StandardMaterial('tMatSniper', this.scene);
+        this.sharedTracerSniperMat.emissiveColor = new Color3(0.22, 0.75, 1);
+        this.sharedTracerSniperMat.disableLighting = true;
+      }
+      tracer.material = weapon === 'sniper' ? this.sharedTracerSniperMat : this.sharedTracerArMat;
 
       tracer.position.copyFrom(startVec.add(endVec).scale(0.5));
       tracer.lookAt(endVec);
@@ -602,13 +675,15 @@ export class ArenaEngine {
       }
     }
 
-    const sparkMat = new StandardMaterial('sparkMat', this.scene);
-    sparkMat.emissiveColor = new Color3(1, 0.72, 0.15);
-    sparkMat.disableLighting = true;
+    if (!this.sharedSparkMat) {
+      this.sharedSparkMat = new StandardMaterial('sparkMatShared', this.scene);
+      this.sharedSparkMat.emissiveColor = new Color3(1, 0.72, 0.15);
+      this.sharedSparkMat.disableLighting = true;
+    }
 
     for (let i = 0; i < 4; i++) {
       const mesh = MeshBuilder.CreateBox('spark', { size: 0.024 }, this.scene);
-      mesh.material = sparkMat;
+      mesh.material = this.sharedSparkMat;
       mesh.position.set(end.x, end.y, end.z);
       this.sparks.push({
         mesh,
@@ -1311,12 +1386,14 @@ export class ArenaEngine {
         minX: railX - 0.06, maxX: railX + 0.06, minY: 3.6, maxY: 4.55, minZ: b.cz - 3.0, maxZ: b.cz + 2.4,
       });
 
-      // Soft indoor lights on ground and 2nd floor
-      for (const ly of [3.1, 6.5]) {
-        const pt = new PointLight(`dt_light_${b.cx}_${b.cz}_${ly}`, new Vector3(b.cx, ly, b.cz), this.scene);
-        pt.diffuse = new Color3(1, 0.93, 0.84);
-        pt.intensity = 0.65;
-        pt.range = 14;
+      // Soft indoor lights on ground and 2nd floor (skip on mobile to keep PBR shader light count fast)
+      if (!this.isMobile) {
+        for (const ly of [3.1, 6.5]) {
+          const pt = new PointLight(`dt_light_${b.cx}_${b.cz}_${ly}`, new Vector3(b.cx, ly, b.cz), this.scene);
+          pt.diffuse = new Color3(1, 0.93, 0.84);
+          pt.intensity = 0.65;
+          pt.range = 14;
+        }
       }
 
       // Textured roof (clay or ceramic tiles)
@@ -1456,15 +1533,17 @@ export class ArenaEngine {
     porchLantern.position.set(-23.48, 2.45, 0);
     porchLantern.material = lanternMat;
 
-    const porchLight = new PointLight('dt_gab_porch_light', new Vector3(-22.9, 2.4, 0), this.scene);
-    porchLight.diffuse = new Color3(1, 0.85, 0.6);
-    porchLight.intensity = 0.75;
-    porchLight.range = 8;
+    if (!this.isMobile) {
+      const porchLight = new PointLight('dt_gab_porch_light', new Vector3(-22.9, 2.4, 0), this.scene);
+      porchLight.diffuse = new Color3(1, 0.85, 0.6);
+      porchLight.intensity = 0.75;
+      porchLight.range = 8;
 
-    const gabIndoorLight = new PointLight('dt_gab_in_light', new Vector3(-27, 2.9, 0), this.scene);
-    gabIndoorLight.diffuse = new Color3(1, 0.9, 0.75);
-    gabIndoorLight.intensity = 0.7;
-    gabIndoorLight.range = 10;
+      const gabIndoorLight = new PointLight('dt_gab_in_light', new Vector3(-27, 2.9, 0), this.scene);
+      gabIndoorLight.diffuse = new Color3(1, 0.9, 0.75);
+      gabIndoorLight.intensity = 0.7;
+      gabIndoorLight.range = 10;
+    }
 
     // Brick chimney on the back-left roof slope
     const chimneyMat = this.makeTexMat('dtGabChimneyMat', '../models/newpacks/downtown/T_RedBrick_BaseColor.png', 1, 2, 0.92);
@@ -3453,7 +3532,7 @@ export class ArenaEngine {
         moving = true;
         if (wishDir.lengthSquared() === 0) wishDir.copyFrom(forward);
         wishDir.normalize();
-        sprinting = (this.keys.has('ShiftLeft') || this.touchMove.length() > 0.45) && !this.ads && !sliding;
+        sprinting = (this.keys.has('ShiftLeft') || (this.touchMove.y > 0.5 && this.touchMove.length() > 0.72)) && !this.ads && !sliding;
         const targetSpeed = sliding ? 11.4 : sprinting ? 8.8 : this.ads ? 4.2 : 6.3;
         const accel = this.grounded ? 14 : 5;
         const lerpT = Math.min(1, dt * accel);
@@ -3558,22 +3637,19 @@ export class ArenaEngine {
     this.camera.position.set(this.position.x, this.visualY + this.eyeHeight + this.landingDip, this.position.z);
     this.camera.rotation.set(this.pitch + this.recoilOffset, this.yaw, this.cameraRoll);
 
-    // Prevent weapon barrel/tip from clipping into walls, trees, or solid props
-    let minObstacleDist = 1.15;
-    if (this.alive) {
+    // Prevent weapon barrel/tip from clipping into walls, trees, or solid props (throttled on mobile)
+    this.frameCounter += 1;
+    if (this.alive && (!this.isMobile || this.frameCounter % 2 === 0)) {
+      let minObstacleDist = 1.15;
       const camPos = this.camera.position;
       const camFwd = this.camera.getDirection(new Vector3(0, 0, -1)).normalize();
       const camRight = this.camera.getDirection(new Vector3(1, 0, 0)).normalize();
-      const fpSet = new Set<Mesh>();
-      if (this.fpMixamoRoot) {
-        for (const m of this.fpMixamoRoot.getChildMeshes()) fpSet.add(m as Mesh);
-      }
-      for (const m of this.weaponRoot.getChildMeshes()) fpSet.add(m as Mesh);
+      const fpSet = this.fpMeshSet;
       const isObstacle = (m: AbstractMesh) => {
         if (!m.isVisible || !m.isEnabled() || fpSet.has(m as Mesh)) return false;
         const n = m.name;
         if (
-          n === 'sky' || n === 'floor' || n === 'outerFloor' || n === 'dt_gravel_side' ||
+          n === 'sky' || n === 'skyDome' || n === 'floor' || n === 'outerFloor' || n === 'dt_gravel_side' ||
           n === 'dt_avenue' || n.startsWith('dt_patio_') || n.startsWith('big_grass_') ||
           n.startsWith('muzzle') || n.startsWith('tracer') || n.startsWith('spark')
         ) {
@@ -3581,19 +3657,25 @@ export class ArenaEngine {
         }
         return true;
       };
-      const probes: Array<[Vector3, Vector3]> = [
-        [camPos, camFwd],
-        [camPos.add(camRight.scale(0.14)), camFwd],
-        [camPos.add(camRight.scale(0.12)), camFwd.add(camRight.scale(0.14)).normalize()],
-      ];
-      for (const [orig, dir] of probes) {
-        const hit = this.scene.pickWithRay(new Ray(orig, dir, 1.15), isObstacle);
-        if (hit?.hit && hit.distance < minObstacleDist) {
-          minObstacleDist = hit.distance;
+      if (this.isMobile) {
+        const hit = this.scene.pickWithRay(new Ray(camPos.add(camRight.scale(0.1)), camFwd, 1.15), isObstacle);
+        if (hit?.hit && hit.distance < minObstacleDist) minObstacleDist = hit.distance;
+      } else {
+        const probes: Array<[Vector3, Vector3]> = [
+          [camPos, camFwd],
+          [camPos.add(camRight.scale(0.14)), camFwd],
+          [camPos.add(camRight.scale(0.12)), camFwd.add(camRight.scale(0.14)).normalize()],
+        ];
+        for (const [orig, dir] of probes) {
+          const hit = this.scene.pickWithRay(new Ray(orig, dir, 1.15), isObstacle);
+          if (hit?.hit && hit.distance < minObstacleDist) {
+            minObstacleDist = hit.distance;
+          }
         }
       }
+      this.lastWallDist = minObstacleDist;
     }
-    const targetTuck = minObstacleDist < 1.05 ? Math.min(1, (1.05 - minObstacleDist) / 0.52) : 0;
+    const targetTuck = this.lastWallDist < 1.05 ? Math.min(1, (1.05 - this.lastWallDist) / 0.52) : 0;
     this.wallTuck += (targetTuck - this.wallTuck) * Math.min(1, dt * 24);
 
     const bobX = moving && !sliding ? Math.cos(this.bobPhase) * 0.012 * (1 - this.adsBlend * 0.7) : 0;
@@ -3619,9 +3701,15 @@ export class ArenaEngine {
           -0.25 + this.recoilOffset * 0.9 + 0.34 * this.wallTuck,
         );
       }
-      const ch = document.querySelector('.crosshair') as HTMLElement | null;
-      if (ch) {
-        ch.style.marginTop = `${-Math.round(this.getCrosshairKickPx(poseBlend))}px`;
+      const kickPx = Math.round(this.getCrosshairKickPx(poseBlend));
+      if (kickPx !== this.lastCrosshairKickPx) {
+        this.lastCrosshairKickPx = kickPx;
+        if (!this.crosshairEl || !this.crosshairEl.isConnected) {
+          this.crosshairEl = document.querySelector('.crosshair') as HTMLElement | null;
+        }
+        if (this.crosshairEl) {
+          this.crosshairEl.style.marginTop = `${-kickPx}px`;
+        }
       }
       this.fpMixamoRoot.setEnabled(!hideFp);
       this.weaponRoot.setEnabled(false);

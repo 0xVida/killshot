@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { CharacterShowroom } from './components/CharacterShowroom';
 import { EnvironmentShowcase } from './components/EnvironmentShowcase';
 import { Hud } from './components/Hud';
@@ -126,6 +126,20 @@ export default function App() {
     setMatchMode(mode);
     setScreen('playing');
   };
+
+  const handleDismissResult = useCallback(() => setMatchResult(null), []);
+  const handleRequestLock = useCallback(() => {
+    if (isTouch) engineRef.current?.enableTouchPlay();
+    else engineRef.current?.requestLock();
+  }, [isTouch]);
+  const handleTouchMove = useCallback((x: number, y: number) => engineRef.current?.setTouchMove(x, y), []);
+  const handleTouchLook = useCallback((dx: number, dy: number) => engineRef.current?.addTouchLook(dx, dy), []);
+  const handleTouchFire = useCallback((active: boolean) => engineRef.current?.setTouchFire(active), []);
+  const handleTouchJump = useCallback(() => engineRef.current?.triggerJump(), []);
+  const handleTouchReload = useCallback(() => engineRef.current?.triggerReload(), []);
+  const handleTouchToggleAds = useCallback(() => engineRef.current?.toggleAds(), []);
+  const handleTouchToggleWeapon = useCallback(() => engineRef.current?.toggleWeapon(), []);
+  const handleTouchSlide = useCallback(() => engineRef.current?.triggerSlide(), []);
 
   useEffect(() => {
     if (screen !== 'playing' || !mountRef.current) return;
@@ -264,19 +278,16 @@ export default function App() {
         killBanner={killBanner}
         showBoard={showBoard}
         matchResult={matchResult}
-        onDismissResult={() => setMatchResult(null)}
-        onRequestLock={() => {
-          if (isTouch) engineRef.current?.enableTouchPlay();
-          else engineRef.current?.requestLock();
-        }}
-        onTouchMove={(x, y) => engineRef.current?.setTouchMove(x, y)}
-        onTouchLook={(dx, dy) => engineRef.current?.addTouchLook(dx, dy)}
-        onTouchFire={(active) => engineRef.current?.setTouchFire(active)}
-        onTouchJump={() => engineRef.current?.triggerJump()}
-        onTouchReload={() => engineRef.current?.triggerReload()}
-        onTouchToggleAds={() => engineRef.current?.toggleAds()}
-        onTouchToggleWeapon={() => engineRef.current?.toggleWeapon()}
-        onTouchSlide={() => engineRef.current?.triggerSlide()}
+        onDismissResult={handleDismissResult}
+        onRequestLock={handleRequestLock}
+        onTouchMove={handleTouchMove}
+        onTouchLook={handleTouchLook}
+        onTouchFire={handleTouchFire}
+        onTouchJump={handleTouchJump}
+        onTouchReload={handleTouchReload}
+        onTouchToggleAds={handleTouchToggleAds}
+        onTouchToggleWeapon={handleTouchToggleWeapon}
+        onTouchSlide={handleTouchSlide}
       />
     </div>
   );

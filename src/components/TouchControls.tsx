@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { memo, useRef } from 'react';
 import type { WeaponId } from '../shared/types';
 
 interface TouchControlsProps {
@@ -14,7 +14,7 @@ interface TouchControlsProps {
   onSlide: () => void;
 }
 
-export function TouchControls({
+export const TouchControls = memo(function TouchControls({
   weapon,
   ads,
   onMove,
@@ -26,40 +26,47 @@ export function TouchControls({
   onToggleWeapon,
   onSlide,
 }: TouchControlsProps) {
-  const [knob, setKnob] = useState({ x: 0, y: 0 });
   const joyRef = useRef<HTMLDivElement | null>(null);
+  const knobRef = useRef<HTMLDivElement | null>(null);
+  const joyOrigin = useRef<{ cx: number; cy: number; maxRadius: number }>({ cx: 0, cy: 0, maxRadius: 42 });
   const joyTouchId = useRef<number | null>(null);
   const lookTouch = useRef<{ id: number; x: number; y: number } | null>(null);
   const fireTouch = useRef<{ id: number; x: number; y: number } | null>(null);
 
-  const maxRadius = 46;
-
   const updateJoystick = (clientX: number, clientY: number) => {
-    const el = joyRef.current;
-    if (!el) return;
-    const rect = el.getBoundingClientRect();
-    const cx = rect.left + rect.width / 2;
-    const cy = rect.top + rect.height / 2;
+    const { cx, cy, maxRadius } = joyOrigin.current;
     let dx = clientX - cx;
     let dy = clientY - cy;
     const dist = Math.hypot(dx, dy);
-    if (dist > maxRadius) {
+    if (dist > maxRadius && dist > 0) {
       dx = (dx / dist) * maxRadius;
       dy = (dy / dist) * maxRadius;
     }
-    setKnob({ x: dx, y: dy });
-    onMove(dx / maxRadius, -dy / maxRadius);
+    if (knobRef.current) {
+      knobRef.current.style.transform = `translate3d(${dx}px, ${dy}px, 0)`;
+    }
+    const norm = Math.min(1, dist / maxRadius);
+    if (norm <= 0.14 || dist === 0) {
+      onMove(0, 0);
+      return;
+    }
+    const scaled = Math.pow((norm - 0.14) / 0.86, 1.35);
+    const ux = dx / dist;
+    const uy = -dy / dist;
+    onMove(ux * scaled, uy * scaled);
   };
 
   const resetJoystick = () => {
     joyTouchId.current = null;
-    setKnob({ x: 0, y: 0 });
+    if (knobRef.current) {
+      knobRef.current.style.transform = 'translate3d(0px, 0px, 0)';
+    }
     onMove(0, 0);
   };
 
   return (
     <>
-      {/* Full-screen touch look zone behind controls */}
+      {/* Full-screen touch look zone behind controls (supports simultaneous multi-touch with left joystick) */}
       <div
         className="touch-look-zone"
         onTouchStart={(e) => {
@@ -108,7 +115,14 @@ export function TouchControls({
           e.stopPropagation();
           if (joyTouchId.current !== null) return;
           const t = e.changedTouches[0];
-          if (!t) return;
+          const el = joyRef.current;
+          if (!t || !el) return;
+          const rect = el.getBoundingClientRect();
+          joyOrigin.current = {
+            cx: rect.left + rect.width / 2,
+            cy: rect.top + rect.height / 2,
+            maxRadius: rect.width * 0.35,
+          };
           joyTouchId.current = t.identifier;
           updateJoystick(t.clientX, t.clientY);
         }}
@@ -132,18 +146,22 @@ export function TouchControls({
             }
           }
         }}
-        onTouchCancel={resetJoystick}
+        onTouchCancel={(e) => {
+          e.stopPropagation();
+          for (let i = 0; i < e.changedTouches.length; i++) {
+            if (e.changedTouches[i].identifier === joyTouchId.current) {
+              resetJoystick();
+              break;
+            }
+          }
+        }}
       >
         <div className="touch-sprint-chevron">▲</div>
-        <div
-          className="touch-joystick-knob"
-          style={{ transform: `translate(${knob.x}px, ${knob.y}px)` }}
-        />
+        <div ref={knobRef} className="touch-joystick-knob" />
       </div>
 
       {/* Right Ergonomic Arc Action Buttons */}
       <div className="touch-arc">
-        {/* ADS / Scope Reticle */}
         <button
           type="button"
           aria-label="Aim"
@@ -152,6 +170,10 @@ export function TouchControls({
             e.preventDefault();
             e.stopPropagation();
             onToggleAds();
+          }}
+          onTouchEnd={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
           }}
         >
           <svg viewBox="0 0 32 32" className="touch-icon">
@@ -172,6 +194,7 @@ export function TouchControls({
           onTouchStart={(e) => {
             e.preventDefault();
             e.stopPropagation();
+            if (fireTouch.current !== null) return;
             const t = e.changedTouches[0];
             if (t) fireTouch.current = { id: t.identifier, x: t.clientX, y: t.clientY };
             onFire(true);
@@ -195,12 +218,26 @@ export function TouchControls({
           onTouchEnd={(e) => {
             e.preventDefault();
             e.stopPropagation();
-            fireTouch.current = null;
-            onFire(false);
+            if (!fireTouch.current) return;
+            for (let i = 0; i < e.changedTouches.length; i++) {
+              if (e.changedTouches[i].identifier === fireTouch.current.id) {
+                fireTouch.current = null;
+                onFire(false);
+                break;
+              }
+            }
           }}
-          onTouchCancel={() => {
-            fireTouch.current = null;
-            onFire(false);
+          onTouchCancel={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (!fireTouch.current) return;
+            for (let i = 0; i < e.changedTouches.length; i++) {
+              if (e.changedTouches[i].identifier === fireTouch.current.id) {
+                fireTouch.current = null;
+                onFire(false);
+                break;
+              }
+            }
           }}
         >
           <svg viewBox="0 0 48 48" className="touch-icon-lg">
@@ -212,7 +249,6 @@ export function TouchControls({
           </svg>
         </button>
 
-        {/* Swap Weapon */}
         <button
           type="button"
           aria-label="Swap Weapon"
@@ -221,6 +257,10 @@ export function TouchControls({
             e.preventDefault();
             e.stopPropagation();
             onToggleWeapon();
+          }}
+          onTouchEnd={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
           }}
         >
           <svg viewBox="0 0 32 32" className="touch-icon">
@@ -231,7 +271,6 @@ export function TouchControls({
           </svg>
         </button>
 
-        {/* Jump */}
         <button
           type="button"
           aria-label="Jump"
@@ -241,6 +280,10 @@ export function TouchControls({
             e.stopPropagation();
             onJump();
           }}
+          onTouchEnd={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+          }}
         >
           <svg viewBox="0 0 32 32" className="touch-icon">
             <circle cx="17" cy="7" r="3" fill="currentColor" />
@@ -249,7 +292,6 @@ export function TouchControls({
           </svg>
         </button>
 
-        {/* Reload (3-bullet clip icon) */}
         <button
           type="button"
           aria-label="Reload"
@@ -258,6 +300,10 @@ export function TouchControls({
             e.preventDefault();
             e.stopPropagation();
             onReload();
+          }}
+          onTouchEnd={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
           }}
         >
           <svg viewBox="0 0 32 32" className="touch-icon">
@@ -272,7 +318,6 @@ export function TouchControls({
           </svg>
         </button>
 
-        {/* Crouch / Slide */}
         <button
           type="button"
           aria-label="Slide"
@@ -281,6 +326,10 @@ export function TouchControls({
             e.preventDefault();
             e.stopPropagation();
             onSlide();
+          }}
+          onTouchEnd={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
           }}
         >
           <svg viewBox="0 0 32 32" className="touch-icon">
@@ -292,4 +341,4 @@ export function TouchControls({
       </div>
     </>
   );
-}
+});
