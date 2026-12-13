@@ -3729,10 +3729,9 @@ export class ArenaEngine {
     }
 
     for (const mp of this.movableProps) {
-      if (mp.vel.lengthSquared() < 0.0004 && mp.node.position.y <= mp.floorY + mp.halfH + 0.01) continue;
+      if (mp.vel.lengthSquared() < 0.0004 && mp.angVel.lengthSquared() < 0.0004 && mp.node.position.y <= mp.floorY + mp.halfH + 0.35) continue;
       mp.vel.y -= 18 * dt;
 
-      const tiltPad = mp.halfH * 0.45 * (Math.abs(Math.sin(mp.node.rotation.x)) + Math.abs(Math.sin(mp.node.rotation.z)));
       const pad = Math.max(0.14, mp.halfH * 0.9);
       const subSteps = Math.max(1, Math.min(8, Math.ceil((mp.vel.length() * dt) / 0.14)));
       const subDt = dt / subSteps;
@@ -3789,16 +3788,26 @@ export class ArenaEngine {
           propFloor = Math.max(propFloor, sb.maxY);
         }
       }
-      const minY = propFloor + mp.halfH + tiltPad;
-      if (mp.node.position.y <= minY) {
-        mp.node.position.y = minY;
+      mp.node.computeWorldMatrix(true);
+      const { min: worldMin } = mp.node.getHierarchyBoundingVectors(true);
+      if (worldMin.y <= propFloor) {
+        mp.node.position.y += propFloor - worldMin.y;
         if (mp.vel.y < -0.8) {
           mp.vel.y = -mp.vel.y * 0.35;
         } else {
           mp.vel.y = 0;
-          // Settle flat on the ground so corners never clip into the floor
-          mp.node.rotation.x *= Math.max(0, 1 - dt * 14);
-          mp.node.rotation.z *= Math.max(0, 1 - dt * 14);
+          // Settle onto the nearest flat resting face (0°, ±90°, 180°) instead of forcing upright
+          const snap90 = (a: number) => Math.round(a / (Math.PI / 2)) * (Math.PI / 2);
+          const targetRx = snap90(mp.node.rotation.x);
+          const targetRz = snap90(mp.node.rotation.z);
+          mp.node.rotation.x += (targetRx - mp.node.rotation.x) * Math.min(1, dt * 12);
+          mp.node.rotation.z += (targetRz - mp.node.rotation.z) * Math.min(1, dt * 12);
+          // Re-align exact bottom after tilting onto resting face so edges never enter the floor
+          mp.node.computeWorldMatrix(true);
+          const { min: settledMin } = mp.node.getHierarchyBoundingVectors(true);
+          if (settledMin.y !== propFloor) {
+            mp.node.position.y += propFloor - settledMin.y;
+          }
         }
         mp.vel.x *= Math.max(0, 1 - dt * 7);
         mp.vel.z *= Math.max(0, 1 - dt * 7);
