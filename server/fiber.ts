@@ -1,23 +1,21 @@
-import crypto from 'node:crypto';
 import type { FiberEntryResponse, FiberSettlementStatus } from '../src/shared/types';
 
-const FIBER_RPC_URL = process.env.FIBER_RPC_URL || 'http://127.0.0.1:8227';
+const getFiberRpcUrl = () => process.env.FIBER_RPC_URL || 'http://127.0.0.1:8227';
+const getDefaultRecipient = () => process.env.FIBER_PAYOUT_PUBKEY || '';
+const getExplorerBase = () => process.env.CKB_EXPLORER_URL || 'https://pudge.explorer.nervos.org';
+const SHANNONS_PER_CKB = 100_000_000n;
 
-interface SimulatedEntry {
-  paymentHash: string;
-  amountCkb: number;
-  paid: boolean;
-  expiresAt: number;
+function ckbToHexShannons(amountCkb: number): string {
+  const shannons = BigInt(Math.max(1, Math.round(amountCkb))) * SHANNONS_PER_CKB;
+  return `0x${shannons.toString(16)}`;
 }
 
-const simulatedEntries = new Map<string, SimulatedEntry>();
-
 async function callFiberRpc<T>(method: string, params: unknown[]): Promise<T> {
-  const res = await fetch(FIBER_RPC_URL, {
+  const res = await fetch(getFiberRpcUrl(), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ jsonrpc: '2.0', id: Date.now(), method, params }),
-    signal: AbortSignal.timeout(2500),
+    signal: AbortSignal.timeout(4000),
   });
   if (!res.ok) {
     throw new Error(`Fiber RPC HTTP ${res.status}`);
@@ -33,61 +31,88 @@ async function callFiberRpc<T>(method: string, params: unknown[]): Promise<T> {
 }
 
 export async function checkFiberNodeStatus(): Promise<{ connected: boolean; rpcUrl: string; nodeId?: string }> {
+  const rpcUrl = getFiberRpcUrl();
   try {
-    const info = await callFiberRpc<{ node_id?: string }>('node_info', []);
-    return { connected: true, rpcUrl: FIBER_RPC_URL, nodeId: info?.node_id };
+    const info = await callFiberRpc<{ pubkey?: string; node_id?: string }>('node_info', []);
+    return { connected: true, rpcUrl, nodeId: info?.pubkey || info?.node_id };
   } catch {
-    return { connected: false, rpcUrl: FIBER_RPC_URL };
+    return { connected: false, rpcUrl };
   }
 }
 
-export async function createCkbMatchEntry(amountCkb: number, _description: string): Promise<FiberEntryResponse> {
-  const paymentHash = `0x${crypto.randomBytes(32).toString('hex')}`;
-  const expiresAt = Date.now() + 10 * 60 * 1000;
-  const ticket = `fiber:pay?asset=CKB&amount=${amountCkb}&ref=${paymentHash.slice(2, 18)}`;
+async function getActiveChannelExplorerUrl(): Promise<string | undefined> {
+  try {
+    const data = await callFiberRpc<{ channels?: Array<{ channel_outpoint?: string }> }>('list_channels', [{}]);
+    const outpoint = data.channels?.[0]?.channel_outpoint;
+    if (outpoint && outpoint.startsWith('0x') && outpoint.length >= 66) {
+      const fundingTxHash = outpoint.slice(0, 66);
+      return `${getExplorerBase()}/transaction/${fundingTxHash}`;
+    }
+  } catch {
+  }
+  return undefined;
+}
 
-  simulatedEntries.set(paymentHash, { paymentHash, amountCkb, paid: false, expiresAt });
-  const status = await checkFiberNodeStatus();
+export async function createCkbMatchEntry(amountCkb: number, description: string): Promise<FiberEntryResponse> {
+  const expiresAt = Date.now() + 10 * 60 * 1000;
+  const inv = await callFiberRpc<{ invoice_address?: string; invoice?: { data?: { payment_hash?: string } } }>(
+    'new_invoice',
+    [
+      {
+        amount: ckbToHexShannons(amountCkb),
+        currency: process.env.FIBER_CURRENCY || 'Fibt',
+        description,
+        expiry: '0x258',
+      },
+    ],
+  );
+
+  const paymentHash = inv.invoice?.data?.payment_hash;
+  if (!inv.invoice_address || !paymentHash) {
+    throw new Error('Fiber new_invoice returned incomplete invoice');
+  }
 
   return {
-    ticket,
+    ticket: inv.invoice_address,
     paymentHash,
     amountCkb,
-    simulated: !status.connected,
     expiresAt,
   };
 }
 
 export async function getEntryStatus(paymentHash: string): Promise<FiberSettlementStatus> {
-  const sim = simulatedEntries.get(paymentHash);
-  if (sim) {
-    return { paid: sim.paid, simulated: true, paymentHash };
-  }
-  try {
-    const inv = await callFiberRpc<{ status?: string }>('get_invoice', [{ payment_hash: paymentHash }]);
-    return {
-      paid: inv.status === 'Paid',
-      simulated: false,
-      paymentHash,
-    };
-  } catch {
-    return { paid: false, simulated: false, paymentHash };
-  }
-}
-
-export function markSimulatedEntryPaid(paymentHash: string): boolean {
-  const sim = simulatedEntries.get(paymentHash);
-  if (!sim) return false;
-  sim.paid = true;
-  return true;
+  const inv = await callFiberRpc<{ status?: string }>('get_invoice', [{ payment_hash: paymentHash }]);
+  return {
+    paid: inv.status === 'Paid',
+    paymentHash,
+  };
 }
 
 export async function sendCkbPayout(
-  _recipient: string,
-): Promise<{ ok: boolean; simulated: boolean; txHash?: string; error?: string }> {
-  return {
-    ok: true,
-    simulated: true,
-    txHash: `0x${crypto.randomBytes(32).toString('hex')}`,
-  };
+  recipient: string,
+  amountCkb = 5,
+): Promise<{ ok: boolean; paymentHash?: string; explorerUrl?: string; error?: string }> {
+  const target = (recipient || getDefaultRecipient()).trim();
+  if (!target) {
+    return { ok: false, error: 'Missing Fiber payout pubkey or invoice' };
+  }
+
+  try {
+    const isInvoice = target.startsWith('fib') || target.startsWith('ckb');
+    const params = isInvoice
+      ? [{ invoice: target }]
+      : [{ target_pubkey: target, amount: ckbToHexShannons(amountCkb), keysend: true }];
+    const res = await callFiberRpc<{ payment_hash?: string }>('send_payment', params);
+    const explorerUrl = (await getActiveChannelExplorerUrl()) || `${getExplorerBase()}/`;
+    return {
+      ok: true,
+      paymentHash: res.payment_hash,
+      explorerUrl,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'Fiber send_payment failed',
+    };
+  }
 }

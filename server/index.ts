@@ -1,4 +1,10 @@
+import fs from 'node:fs';
 import http from 'node:http';
+import path from 'node:path';
+try {
+  process.loadEnvFile();
+} catch {
+}
 import cors from 'cors';
 import express from 'express';
 import { WebSocketServer } from 'ws';
@@ -7,7 +13,6 @@ import {
   checkFiberNodeStatus,
   createCkbMatchEntry,
   getEntryStatus,
-  markSimulatedEntryPaid,
   sendCkbPayout,
 } from './fiber';
 import type { ClientMessage } from '../src/shared/types';
@@ -29,28 +34,39 @@ app.get('/api/health', async (_req, res) => {
 });
 
 app.post('/api/fiber/entry', async (req, res) => {
-  const amountCkb = Number(req.body?.amountCkb || STAKE_CKB);
-  const playerName = String(req.body?.playerName || 'Ghost');
-  const entry = await createCkbMatchEntry(amountCkb, `KILLSHOT Match Entry (${playerName})`);
-  res.json(entry);
+  try {
+    const amountCkb = Number(req.body?.amountCkb || STAKE_CKB);
+    const playerName = String(req.body?.playerName || 'Ghost');
+    const entry = await createCkbMatchEntry(amountCkb, `KILLSHOT Match Entry (${playerName})`);
+    res.json(entry);
+  } catch (err) {
+    res.status(502).json({ error: err instanceof Error ? err.message : 'Fiber invoice error' });
+  }
 });
 
 app.get('/api/fiber/entry/:paymentHash', async (req, res) => {
-  const status = await getEntryStatus(req.params.paymentHash);
-  res.json(status);
-});
-
-app.post('/api/fiber/simulate-pay', (req, res) => {
-  const paymentHash = String(req.body?.paymentHash || '');
-  const ok = markSimulatedEntryPaid(paymentHash);
-  res.json({ ok, paymentHash });
+  try {
+    const status = await getEntryStatus(req.params.paymentHash);
+    res.json(status);
+  } catch (err) {
+    res.status(502).json({ paid: false, paymentHash: req.params.paymentHash, error: err instanceof Error ? err.message : 'Fiber invoice lookup error' });
+  }
 });
 
 app.post('/api/fiber/payout', async (req, res) => {
   const recipient = String(req.body?.recipient || '');
-  const result = await sendCkbPayout(recipient);
+  const amountCkb = Number(req.body?.amountCkb || 5);
+  const result = await sendCkbPayout(recipient, amountCkb);
   res.json(result);
 });
+
+const distDir = path.resolve(process.cwd(), 'dist');
+if (fs.existsSync(distDir)) {
+  app.use(express.static(distDir));
+  app.get('/{*splat}', (_req, res) => {
+    res.sendFile(path.join(distDir, 'index.html'));
+  });
+}
 
 wss.on('connection', (ws) => {
   let playerId: string | null = null;
@@ -59,12 +75,11 @@ wss.on('connection', (ws) => {
     try {
       const msg = JSON.parse(raw.toString()) as ClientMessage;
       if (msg.type === 'join' && !playerId) {
-        playerId = room.addClient(ws, msg.name, msg.mode);
+        playerId = room.addClient(ws, msg.name, msg.mode, msg.payoutPubkey);
       } else if (playerId) {
         room.handleMessage(playerId, msg);
       }
     } catch {
-      // Ignore malformed client packets
     }
   });
 
