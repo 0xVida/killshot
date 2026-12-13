@@ -2278,12 +2278,12 @@ export class ArenaEngine {
         placeProp(winRoundC, 'dt_lean_window', -12.6, 0, 19.2, 1.4, 1.6, 0.25, Math.PI / 2, -0.18, winFrameMat);
       }
 
-      // Interior & porch furnishing for the 1-story gable house at (-27, 0, 0)
-      if (carpet1C) placeProp(carpet1C, 'dt_gab_rug', -26.8, 0.02, 0.2, 2.8, 0.05, 2.4, 0);
-      if (tableC) placeProp(tableC, 'dt_gab_table', -28.6, 0.02, 1.5, 1.4, 0.8, 0.95, Math.PI / 2, 0, undefined, false, true);
-      if (stoolC) this.registerMovable(placeProp(stoolC, 'dt_gab_stool', -27.7, 0.02, 1.5, 0.55, 0.68, 0.55, 0.3, 0, oldStoolMat), 0.02, 0);
-      if (lightDeskC) this.registerMovable(placeProp(lightDeskC, 'dt_gab_lamp', -28.6, 0.82, 1.8, 0.32, 0.42, 0.32, 0), 0.02, 0);
-      if (shortClosetC) placeProp(shortClosetC, 'dt_gab_cab', -28.9, 0.02, -2.5, 1.2, 1.5, 0.7, Math.PI / 2, 0, oldCabMat, false, true);
+      // Interior & porch furnishing for the 1-story gable house at (-27, 0, 0) — clear of wine barrels at (-28.8, ±2.0)
+      if (carpet1C) placeProp(carpet1C, 'dt_gab_rug', -26.8, 0.02, 0.0, 2.6, 0.05, 2.2, 0);
+      if (tableC) placeProp(tableC, 'dt_gab_table', -25.6, 0.02, 2.1, 1.3, 0.8, 0.9, 0, 0, undefined, false, true);
+      if (stoolC) this.registerMovable(placeProp(stoolC, 'dt_gab_stool', -26.5, 0.02, 2.1, 0.55, 0.68, 0.55, 0.3, 0, oldStoolMat), 0.02, 0);
+      if (lightDeskC) this.registerMovable(placeProp(lightDeskC, 'dt_gab_lamp', -25.6, 0.82, 2.2, 0.32, 0.42, 0.32, 0), 0.02, 0);
+      if (shortClosetC) placeProp(shortClosetC, 'dt_gab_cab', -25.7, 0.02, -2.6, 1.2, 1.5, 0.7, 0, 0, oldCabMat, false, true);
       if (plantC) placeProp(plantC, 'dt_gab_planter', -23.0, 0, 2.1, 0.85, 0.75, 0.85, 0, 0, undefined, false, true);
       if (crateC) placeProp(crateC, 'dt_gab_crate', -23.0, 0, -2.2, 0.85, 0.85, 0.85, 0.15, 0, crateMat, false, true);
 
@@ -2443,8 +2443,8 @@ export class ArenaEngine {
 
     // Jerrycans (red & green) near cars, tank, and yards
     const jerrySpots: Array<[number, number, boolean]> = [
-      [-4.2, -11.5, true], [4.1, 11.8, false], [-1.8, 3.2, true],
-      [2.1, -3.4, false], [-22.5, 1.8, true], [12.5, -19.5, false],
+      [-4.4, -11.5, true], [4.4, 11.8, false], [-1.8, 3.4, true],
+      [2.1, -3.5, false], [-21.7, 1.8, true], [12.1, -19.5, false],
     ];
     jerrySpots.forEach(([jx, jz, isRed], i) => {
       const can = MeshBuilder.CreateBox(`jerry_${i}`, { width: 0.34, height: 0.48, depth: 0.22 }, this.scene);
@@ -2457,7 +2457,7 @@ export class ArenaEngine {
 
     // Propane tanks (varied colors)
     const propaneSpots: Array<[number, number, boolean]> = [
-      [-12.2, -19.2, false], [12.4, 19.4, true], [-22.8, -2.8, false],
+      [-12.2, -19.2, false], [12.3, 19.4, true], [-22.0, -2.8, false],
       [24.5, 4.2, true], [-7.2, 23.0, false], [7.5, -23.0, true],
     ];
     propaneSpots.forEach(([px, pz, isBlue], i) => {
@@ -2672,9 +2672,9 @@ export class ArenaEngine {
       this.registerMovable(sp, 0, 0.11);
     }
 
-    // Rusted cans & oil cans near vehicles and tank
+    // Rusted cans & oil cans near vehicles and tank (clear of car & planter bounds)
     for (const [ox, oz, isOil] of [
-      [-1.2, -2.2, true], [1.4, 2.4, false], [-3.6, -11.0, true], [3.6, 11.4, false], [-22.4, 2.2, true],
+      [-1.2, -3.4, true], [1.4, 3.4, false], [-4.4, -10.6, true], [4.4, 11.0, false], [-21.5, 2.5, true],
     ] as Array<[number, number, boolean]>) {
       const oc = MeshBuilder.CreateCylinder(`sp_can_${ox}`, { diameter: isOil ? 0.14 : 0.11, height: isOil ? 0.24 : 0.16, tessellation: 10 }, this.scene);
       oc.position.set(ox, isOil ? 0.12 : 0.08, oz);
