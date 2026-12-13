@@ -688,6 +688,91 @@ body,
   }
 }
 
+@media (max-width: 600px) {
+  .minimap {
+    top: 6px;
+    left: 6px;
+    transform: scale(0.62);
+    transform-origin: top left;
+  }
+  .match-bar {
+    top: 6px;
+    padding: 3px 8px;
+    gap: 6px;
+    font-size: 10px;
+  }
+  .kill-feed {
+    top: 38px;
+    right: 6px;
+    max-width: 136px;
+    font-size: 9px;
+  }
+  .hud-health {
+    bottom: calc(152px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 460px) {
+  .minimap {
+    top: 6px;
+    left: 6px;
+    transform: scale(0.62);
+    transform-origin: top left;
+  }
+  .match-bar {
+    top: 6px;
+    padding: 3px 10px;
+    font-size: 10px;
+  }
+  .hud-health {
+    left: calc(14px + env(safe-area-inset-left, 0px));
+    bottom: calc(146px + env(safe-area-inset-bottom, 0px));
+    padding: 4px 8px;
+  }
+  .touch-joystick {
+    left: calc(18px + env(safe-area-inset-left, 0px));
+    bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+    width: 104px;
+    height: 104px;
+  }
+  .touch-fire-main {
+    right: calc(20px + env(safe-area-inset-right, 0px));
+    bottom: calc(86px + env(safe-area-inset-bottom, 0px));
+    width: 74px;
+    height: 74px;
+  }
+  .touch-ads {
+    right: calc(102px + env(safe-area-inset-right, 0px));
+    bottom: calc(152px + env(safe-area-inset-bottom, 0px));
+    width: 48px;
+    height: 48px;
+  }
+  .touch-swap {
+    right: calc(106px + env(safe-area-inset-right, 0px));
+    bottom: calc(88px + env(safe-area-inset-bottom, 0px));
+    width: 46px;
+    height: 46px;
+  }
+  .touch-jump {
+    right: calc(18px + env(safe-area-inset-right, 0px));
+    bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+    width: 48px;
+    height: 48px;
+  }
+  .touch-reload {
+    right: calc(76px + env(safe-area-inset-right, 0px));
+    bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+    width: 46px;
+    height: 46px;
+  }
+  .touch-slide {
+    right: calc(132px + env(safe-area-inset-right, 0px));
+    bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+    width: 44px;
+    height: 44px;
+  }
+}
+
 .lock-card {
   text-align: center;
   max-width: 380px;

@@ -111,6 +111,7 @@ export const TouchControls = memo(function TouchControls({
       <div
         ref={joyRef}
         className="touch-joystick"
+        onContextMenu={(e) => e.preventDefault()}
         onTouchStart={(e) => {
           e.stopPropagation();
           if (joyTouchId.current !== null) return;
@@ -161,7 +162,7 @@ export const TouchControls = memo(function TouchControls({
       </div>
 
       {/* Right Ergonomic Arc Action Buttons */}
-      <div className="touch-arc">
+      <div className="touch-arc" onContextMenu={(e) => e.preventDefault()}>
         <button
           type="button"
           aria-label="Aim"

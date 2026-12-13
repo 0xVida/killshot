@@ -112,6 +112,19 @@ export class ArenaEngine {
   private frameCounter = 0;
   private lastWallDist = 1.15;
   private fpMeshSet = new Set<Mesh>();
+  private readonly _fwd = new Vector3();
+  private readonly _right = new Vector3();
+  private readonly _wishDir = new Vector3();
+  private dynScale = 1.0;
+  private readonly frameRing = new Float32Array(30);
+  private frameRingIdx = 0;
+  private frameRingCount = 0;
+  private frameRingSum = 0;
+  private goodFrameStreak = 0;
+  private lastDynChangeAt = 0;
+  private dynWarmup = 45;
+  private bulletHolePool: Array<{ mesh: Mesh; expiresAt: number }> = [];
+  private bulletHoleCursor = 0;
   private ladderZones: Array<{
     minX: number;
     maxX: number;
@@ -165,7 +178,6 @@ export class ArenaEngine {
     startScale: number;
     endScale: number;
   }> = [];
-  private bulletHoles: Array<{ mesh: Mesh; expiresAt: number }> = [];
   private bulletHoleMat: PBRMaterial | null = null;
   private woodBulletHoleMat: PBRMaterial | null = null;
   private softBulletHoleMat: PBRMaterial | null = null;
@@ -242,12 +254,13 @@ export class ArenaEngine {
 
     this.engine = new Engine(this.canvas, !this.isMobile, { preserveDrawingBuffer: false, stencil: false });
     if (this.isMobile) {
-      const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
-      this.engine.setHardwareScalingLevel(Math.min(1.5, Math.max(1.25, dpr * 0.72)));
+      this.dynScale = 0.8;
+      this.applyRenderScale();
     }
     this.scene = new Scene(this.engine);
     this.scene.autoClear = false;
     this.scene.autoClearDepthAndStencil = true;
+    this.scene.skipPointerMovePicking = true;
     this.scene.useRightHandedSystem = true;
     this.scene.clearColor = new Color4(0.74, 0.78, 0.82, 1);
     this.scene.fogMode = Scene.FOGMODE_LINEAR;
@@ -334,6 +347,10 @@ export class ArenaEngine {
 
     this.shadowGen = new ShadowGenerator(this.isMobile ? 1024 : 2048, sun);
     this.shadowGen.usePercentageCloserFiltering = !this.isMobile;
+    if (this.isMobile) {
+      const sm = this.shadowGen.getShadowMap();
+      if (sm) sm.refreshRate = 3;
+    }
 
     if (this.isMobile) {
       const ip = this.scene.imageProcessingConfiguration;
@@ -382,6 +399,15 @@ export class ArenaEngine {
           n.startsWith('rat_') || n.startsWith('bullet_hole_') || n.startsWith('wood_chip_')
         ) {
           continue;
+        }
+        if (
+          n.startsWith('dt_cornice_') || n.startsWith('dt_lintel_') || n.startsWith('dt_winh_') ||
+          n.startsWith('wall_cap_') || n.startsWith('wall_pil_') || n.startsWith('dt_root_') ||
+          n.startsWith('dt_gab_shutter_') || n.startsWith('dt_gab_silltrim_') || n.startsWith('dt_gab_corner_') ||
+          n.startsWith('dt_step_') || n.startsWith('dt_tread_') || n.startsWith('dt_rail_') ||
+          n.startsWith('dt_toprail_') || n.startsWith('dt_toppost_')
+        ) {
+          m.isPickable = false;
         }
         m.freezeWorldMatrix();
       }
@@ -509,6 +535,8 @@ export class ArenaEngine {
     this.disposed = true;
     this.engine.stopRenderLoop(this.loop);
     window.removeEventListener('resize', this.onResize);
+    window.removeEventListener('orientationchange', this.onOrientationResize);
+    window.visualViewport?.removeEventListener('resize', this.onResize);
     window.removeEventListener('keydown', this.onKeyDown);
     window.removeEventListener('keyup', this.onKeyUp);
     document.removeEventListener('pointerlockchange', this.onPointerLockChange);
@@ -1660,17 +1688,24 @@ export class ArenaEngine {
       kind === 'soft'
         ? (this.weapon === 'sniper' ? 0.075 : 0.055)
         : (this.weapon === 'sniper' ? 0.11 : 0.08);
-    const hole = MeshBuilder.CreatePlane(`bullet_hole_${Math.round(now)}_${Math.random()}`, { size }, this.scene);
+    let slot: { mesh: Mesh; expiresAt: number };
+    if (this.bulletHolePool.length < 36) {
+      const hole = MeshBuilder.CreatePlane(`bullet_hole_${this.bulletHolePool.length}`, { size: 1 }, this.scene);
+      hole.isPickable = false;
+      slot = { mesh: hole, expiresAt: now + 5500 };
+      this.bulletHolePool.push(slot);
+    } else {
+      slot = this.bulletHolePool[this.bulletHoleCursor];
+      this.bulletHoleCursor = (this.bulletHoleCursor + 1) % this.bulletHolePool.length;
+    }
+    const hole = slot.mesh;
+    hole.scaling.set(size, size, 1);
     hole.position.copyFrom(hitPoint).addInPlace(normal.scale(0.015));
     hole.lookAt(hitPoint.add(normal.scale(2)));
     hole.rotate(Axis.Z, Math.random() * Math.PI * 2, Space.LOCAL);
     hole.material = kind === 'wood' ? this.woodBulletHoleMat : kind === 'soft' ? this.softBulletHoleMat : this.bulletHoleMat;
-    hole.isPickable = false;
-    this.bulletHoles.push({ mesh: hole, expiresAt: now + 5500 });
-    if (this.bulletHoles.length > 48) {
-      const oldest = this.bulletHoles.shift();
-      oldest?.mesh.dispose();
-    }
+    hole.setEnabled(true);
+    slot.expiresAt = now + 5500;
   }
 
   private spawnWoodSawmillChips(pos: Vector3, normal: Vector3, now: number) {
@@ -1888,7 +1923,15 @@ export class ArenaEngine {
           }
         }
         m.receiveShadows = true;
-        this.shadowGen.addShadowCaster(m);
+        if (
+          !this.isMobile ||
+          name.startsWith('prop_car-dt-') ||
+          name === 'prop_dt_tank' ||
+          name.startsWith('dt_tree') ||
+          name.startsWith('dt_boulder_')
+        ) {
+          this.shadowGen.addShadowCaster(m);
+        }
       }
       if (!Number.isFinite(min.x) || !Number.isFinite(max.x)) return null;
       const size = max.subtract(min);
@@ -3207,8 +3250,50 @@ export class ArenaEngine {
     };
   }
 
+  private applyRenderScale() {
+    const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+    const effective = Math.max(1.0, dpr / this.dynScale);
+    this.engine.setHardwareScalingLevel(this.isMobile ? Math.min(2.2, effective) : Math.min(1.6, effective));
+  }
+
+  private sampleDynRes(frameMs: number, now: number) {
+    if (!this.isMobile || frameMs > 250) return;
+    if (this.dynWarmup > 0) {
+      this.dynWarmup -= 1;
+      return;
+    }
+    if (this.frameRingCount < 30) {
+      this.frameRing[this.frameRingCount] = frameMs;
+      this.frameRingSum += frameMs;
+      this.frameRingCount += 1;
+    } else {
+      this.frameRingSum -= this.frameRing[this.frameRingIdx];
+      this.frameRing[this.frameRingIdx] = frameMs;
+      this.frameRingSum += frameMs;
+      this.frameRingIdx = (this.frameRingIdx + 1) % 30;
+    }
+    this.goodFrameStreak = frameMs <= 18.5 ? this.goodFrameStreak + 1 : 0;
+    if (now - this.lastDynChangeAt < 2000) return;
+
+    if (this.frameRingCount === 30 && this.frameRingSum / 30 > 22 && this.dynScale > 0.6) {
+      this.dynScale = Math.max(0.6, Math.round((this.dynScale - 0.1) * 10) / 10);
+      this.applyRenderScale();
+      this.lastDynChangeAt = now;
+      this.frameRingCount = 0;
+      this.frameRingSum = 0;
+      this.goodFrameStreak = 0;
+    } else if (this.goodFrameStreak >= 120 && this.dynScale < 0.95) {
+      this.dynScale = Math.min(0.95, Math.round((this.dynScale + 0.1) * 10) / 10);
+      this.applyRenderScale();
+      this.lastDynChangeAt = now;
+      this.goodFrameStreak = 0;
+    }
+  }
+
   private bindEvents() {
     window.addEventListener('resize', this.onResize);
+    window.addEventListener('orientationchange', this.onOrientationResize);
+    window.visualViewport?.addEventListener('resize', this.onResize);
     window.addEventListener('keydown', this.onKeyDown);
     window.addEventListener('keyup', this.onKeyUp);
     document.addEventListener('pointerlockchange', this.onPointerLockChange);
@@ -3220,6 +3305,14 @@ export class ArenaEngine {
 
   private onResize = () => {
     this.engine.resize();
+    this.dynWarmup = 20;
+    this.lastCrosshairKickPx = -9999;
+  };
+
+  private onOrientationResize = () => {
+    setTimeout(() => {
+      if (!this.disposed) this.onResize();
+    }, 65);
   };
 
   private onPointerLockChange = () => {
@@ -3498,8 +3591,10 @@ export class ArenaEngine {
 
   private loop = () => {
     const now = performance.now();
-    const dt = Math.min(0.05, (now - this.lastFrameAt) / 1000);
+    const rawFrameMs = now - this.lastFrameAt;
+    const dt = Math.min(0.05, rawFrameMs / 1000);
     this.lastFrameAt = now;
+    this.sampleDynRes(rawFrameMs, now);
 
     if (this.mouseDown && WEAPONS[this.weapon].automatic) {
       this.tryShoot();
@@ -3517,9 +3612,12 @@ export class ArenaEngine {
     let moving = false;
     let sprinting = false;
     if (this.alive && this.locked) {
-      const forward = new Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
-      const right = new Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
-      const wishDir = new Vector3();
+      this._fwd.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
+      this._right.set(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
+      const forward = this._fwd;
+      const right = this._right;
+      const wishDir = this._wishDir;
+      wishDir.set(0, 0, 0);
 
       if (this.keys.has('ArrowUp')) wishDir.addInPlace(forward);
       if (this.keys.has('ArrowDown')) wishDir.subtractInPlace(forward);
@@ -3617,7 +3715,8 @@ export class ArenaEngine {
 
     const targetAds = this.ads ? 1 : 0;
     this.adsBlend += (targetAds - this.adsBlend) * (1 - Math.exp(-15 * dt));
-    const baseFov = sprinting ? 81 : sliding ? 84 : 75;
+    const isPortrait = this.canvas.clientHeight > this.canvas.clientWidth;
+    const baseFov = (sprinting ? 81 : sliding ? 84 : 75) + (isPortrait ? 7 : 0);
     const targetFovDeg = baseFov + (WEAPONS[this.weapon].adsFov - baseFov) * this.adsBlend;
     this.camera.fov += ((targetFovDeg * Math.PI) / 180 - this.camera.fov) * (1 - Math.exp(-14 * dt));
 
@@ -3766,10 +3865,10 @@ export class ArenaEngine {
       }
     }
 
-    for (let i = this.bulletHoles.length - 1; i >= 0; i--) {
-      if (now > this.bulletHoles[i].expiresAt) {
-        this.bulletHoles[i].mesh.dispose();
-        this.bulletHoles.splice(i, 1);
+    for (let i = 0; i < this.bulletHolePool.length; i++) {
+      const slot = this.bulletHolePool[i];
+      if (slot.mesh.isEnabled() && now > slot.expiresAt) {
+        slot.mesh.setEnabled(false);
       }
     }
 
