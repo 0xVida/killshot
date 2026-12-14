@@ -159,10 +159,22 @@ export const MAPS: Record<MapId, MapConfig> = {
       { id: 'dt-wall-1', x: 26, y: 1.3, z: 25, w: 4.0, h: 2.6, d: 0.8, color: '#525960' },
     ],
     spawns: [
-      { x: 0, y: 0, z: 27 },
-      { x: 0, y: 0, z: -27 },
-      { x: -10, y: 0, z: 0 },
-      { x: 10, y: 0, z: 0 },
+      // outer corners
+      { x: -28, y: 0, z: -28 },
+      { x: 28, y: 0, z: -28 },
+      { x: -28, y: 0, z: 28 },
+      { x: 28, y: 0, z: 28 },
+      // inside houses (ground floor, clear of furniture & stairs)
+      { x: -15.5, y: 0, z: -16 },
+      { x: 15.5, y: 0, z: -16 },
+      { x: -15.5, y: 0, z: 16 },
+      { x: 15.5, y: 0, z: 16 },
+      { x: -26.8, y: 0, z: 0 },
+      // sheltered behind houses
+      { x: -26.5, y: 0, z: -16 },
+      { x: 26.5, y: 0, z: -16 },
+      { x: -26.5, y: 0, z: 16 },
+      { x: 26.5, y: 0, z: 16 },
     ],
   },
 };
@@ -181,9 +193,7 @@ export const ACTIVE_MAP = getMapConfig();
 export const ARENA_BOXES: ArenaBox[] = ACTIVE_MAP.boxes;
 export const SPAWN_POINTS: Vec3[] = ACTIVE_MAP.spawns;
 
-/**
- * Ray-AABB intersection test returning distance along normalized ray, or null.
- */
+// ray-aabb intersection test, returns distance along ray or null
 export function intersectRayBox(origin: Vec3, dir: Vec3, box: ArenaBox, maxDist: number): number | null {
   const minX = box.x - box.w / 2;
   const maxX = box.x + box.w / 2;
