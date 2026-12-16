@@ -4,6 +4,7 @@ import type { WeaponId } from '../shared/types';
 interface TouchControlsProps {
   weapon: WeaponId;
   ads: boolean;
+  crouched: boolean;
   onMove: (x: number, y: number) => void;
   onLook: (dx: number, dy: number) => void;
   onFire: (active: boolean) => void;
@@ -17,6 +18,7 @@ interface TouchControlsProps {
 export const TouchControls = memo(function TouchControls({
   weapon,
   ads,
+  crouched,
   onMove,
   onLook,
   onFire,
@@ -321,8 +323,8 @@ export const TouchControls = memo(function TouchControls({
 
         <button
           type="button"
-          aria-label="Slide"
-          className="touch-circle touch-slide"
+          aria-label="Crouch or Slide"
+          className={`touch-circle touch-slide ${crouched ? 'active' : ''}`}
           onTouchStart={(e) => {
             e.preventDefault();
             e.stopPropagation();
