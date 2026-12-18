@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
-import { sendCkbPayout } from './fiber';
+import { getActiveChannelExplorerUrl } from './fiber';
+import { creditWallet, debitWallet, ensureBotFunded, getWalletRecord } from './wallet';
 import type { WebSocket } from 'ws';
 import { ARENA_BOXES, ARENA_HALF_SIZE, PLAYER_EYE_HEIGHT, SPAWN_POINTS, intersectRayBox } from '../src/shared/map';
 import { WEAPONS } from '../src/shared/weapons';
@@ -62,6 +63,7 @@ interface InternalPlayer extends PlayerState {
   botCheckAt?: number;
   lastDamageAt?: number;
   lastRegenAt?: number;
+  walletId?: string;
 }
 
 export class ArenaRoom {
@@ -72,6 +74,7 @@ export class ArenaRoom {
   private players = new Map<string, InternalPlayer>();
   private tickInterval?: NodeJS.Timeout;
   private secondInterval?: NodeJS.Timeout;
+  private endingMatch = false;
 
   constructor() {
     this.syncBots();
@@ -84,17 +87,30 @@ export class ArenaRoom {
     if (this.secondInterval) clearInterval(this.secondInterval);
   }
 
-  public addClient(ws: WebSocket, name: string, mode: MatchMode, payoutPubkey?: string): string {
+  public addClient(ws: WebSocket, name: string, mode: MatchMode, payoutPubkey?: string, walletId?: string): string {
     const id = `p_${crypto.randomUUID().slice(0, 6)}`;
     const spawn = this.pickSpawn(id);
+    let effectiveMode: MatchMode = mode;
+    let stakeRemaining = 0;
     if (mode === 'staked') {
-      this.mode = 'staked';
-      this.potCkb += STAKE_CKB;
+      if (walletId) {
+        const debit = debitWallet(walletId, STAKE_CKB, 'match_entry', this.matchId);
+        if (debit.ok) {
+          this.mode = 'staked';
+          stakeRemaining = STAKE_CKB;
+          this.potCkb += STAKE_CKB;
+        } else {
+          effectiveMode = 'free';
+        }
+      } else {
+        effectiveMode = 'free';
+      }
     }
 
+    const safeName = typeof name === 'string' ? name.trim().slice(0, 18) : '';
     const player: InternalPlayer = {
       id,
-      name: name.trim().slice(0, 18) || 'Operator',
+      name: safeName || 'Operator',
       isBot: false,
       position: { ...spawn },
       yaw: Math.atan2(spawn.x, spawn.z),
@@ -107,8 +123,11 @@ export class ArenaRoom {
       bountyCkb: 0,
       weapon: 'ar',
       alive: true,
+      stakeRemaining,
+      knockedOut: false,
       ws,
       payoutPubkey: payoutPubkey?.trim() || undefined,
+      walletId: walletId?.trim() || undefined,
       lastShotAt: 0,
       respawnAt: 0,
       botTargetYaw: 0,
@@ -116,15 +135,35 @@ export class ArenaRoom {
     };
 
     this.players.set(id, player);
+    if (this.mode === 'staked') {
+      this.fundBotsForStakedMatch();
+    }
     this.syncBots();
 
-    this.send(ws, { type: 'welcome', playerId: id, matchId: this.matchId, mode: this.mode });
+    const walletBalanceCkb = walletId ? getWalletRecord(walletId).balanceCkb : undefined;
+    this.send(ws, {
+      type: 'welcome',
+      playerId: id,
+      matchId: this.matchId,
+      mode: effectiveMode === 'staked' ? 'staked' : 'free',
+      walletBalanceCkb,
+    });
     this.broadcastSnapshot();
     return id;
   }
 
   public removeClient(playerId: string) {
+    const p = this.players.get(playerId);
+    if (p && this.mode === 'staked' && (p.stakeRemaining || 0) > 0 && p.walletId) {
+      creditWallet(p.walletId, p.stakeRemaining!, 'refund', 'match_leave_refund', this.matchId);
+      this.potCkb = Math.max(0, this.potCkb - p.stakeRemaining!);
+    }
     this.players.delete(playerId);
+    const hasHumans = Array.from(this.players.values()).some((pl) => !pl.isBot);
+    if (!hasHumans && this.mode === 'staked') {
+      void this.endMatch();
+      return;
+    }
     this.syncBots();
     this.broadcastSnapshot();
   }
@@ -134,7 +173,7 @@ export class ArenaRoom {
     if (!player) return;
 
     if (msg.type === 'state') {
-      if (!player.alive) return;
+      if (!player.alive || !msg.position || typeof msg.position !== 'object') return;
       if (!Number.isFinite(msg.position.x) || !Number.isFinite(msg.position.y) || !Number.isFinite(msg.position.z)) {
         return;
       }
@@ -151,7 +190,7 @@ export class ArenaRoom {
         this.processShot(player, msg.origin, msg.direction, msg.weapon);
       }
     } else if (msg.type === 'respawn') {
-      if (!player.alive && Date.now() >= player.respawnAt) {
+      if (!player.alive && !player.knockedOut && Date.now() >= player.respawnAt) {
         this.respawnPlayer(player);
       }
     }
@@ -171,10 +210,28 @@ export class ArenaRoom {
       const spec = botRoster[idx % botRoster.length];
       const id = `bot_${idx + 1}`;
       const spawn = this.pickSpawn(id);
+      const botWalletId = `bot_${spec.name.toLowerCase()}`;
+      let stakeRemaining = 0;
+      let knockedOut = false;
+      if (this.mode === 'staked') {
+        const funded = ensureBotFunded(botWalletId, STAKE_CKB);
+        if (funded.ok) {
+          const debit = debitWallet(botWalletId, STAKE_CKB, 'match_entry', this.matchId);
+          if (debit.ok) {
+            stakeRemaining = STAKE_CKB;
+            this.potCkb += STAKE_CKB;
+          } else {
+            knockedOut = true;
+          }
+        } else {
+          knockedOut = true;
+        }
+      }
       const bot: InternalPlayer = {
         id,
         name: spec.name,
         isBot: true,
+        walletId: botWalletId,
         position: { ...spawn },
         yaw: Math.atan2(spawn.x, spawn.z),
         pitch: 0,
@@ -185,7 +242,9 @@ export class ArenaRoom {
         streak: 0,
         bountyCkb: 0,
         weapon: spec.weapon,
-        alive: true,
+        alive: !knockedOut,
+        stakeRemaining,
+        knockedOut,
         skinIndex: spec.skinIndex,
         lastShotAt: 0,
         respawnAt: 0,
@@ -214,7 +273,7 @@ export class ArenaRoom {
     const alivePlayers = Array.from(this.players.values()).filter((p) => p.alive);
 
     for (const p of this.players.values()) {
-      if (!p.alive && now >= p.respawnAt) {
+      if (!p.alive && !p.knockedOut && now >= p.respawnAt) {
         this.respawnPlayer(p);
         continue;
       }
@@ -402,45 +461,120 @@ export class ArenaRoom {
 
   private onSecond() {
     this.timeRemainingSec -= 1;
-    if (this.timeRemainingSec <= 0) {
-      this.endMatch();
+    if (this.timeRemainingSec <= 0 && !this.endingMatch) {
+      void this.endMatch();
     }
   }
 
-  private endMatch() {
-    const leaderboard = this.getPublicPlayers().sort((a, b) => b.kills - a.kills || a.deaths - b.deaths);
-    const winner = leaderboard[0];
-    const payoutCkb = this.mode === 'staked' ? Math.max(this.potCkb, STAKE_CKB) : 0;
-
-    if (winner) {
-      this.broadcast({
-        type: 'match_end',
-        winnerId: winner.id,
-        winnerName: winner.name,
-        payoutCkb,
-        leaderboard,
-      });
-    }
-
-    this.matchId = crypto.randomUUID().slice(0, 8);
-    this.timeRemainingSec = MATCH_DURATION_SEC;
-    this.potCkb = this.mode === 'staked' ? STAKE_CKB : 0;
+  private fundBotsForStakedMatch() {
     for (const p of this.players.values()) {
-      p.kills = 0;
-      p.deaths = 0;
-      p.streak = 0;
-      p.bountyCkb = 0;
-      this.respawnPlayer(p);
+      if (!p.isBot || !p.walletId || (p.stakeRemaining || 0) > 0) continue;
+      const funded = ensureBotFunded(p.walletId, STAKE_CKB);
+      if (funded.ok) {
+        const debit = debitWallet(p.walletId, STAKE_CKB, 'match_entry', this.matchId);
+        if (debit.ok) {
+          p.stakeRemaining = STAKE_CKB;
+          p.knockedOut = false;
+          p.alive = true;
+          this.potCkb += STAKE_CKB;
+          continue;
+        }
+      }
+      p.stakeRemaining = 0;
+      p.knockedOut = true;
+      p.alive = false;
     }
   }
 
-  private processShot(shooter: InternalPlayer, origin: Vec3, rawDir: Vec3, weapon: WeaponId) {
+  private async endMatch() {
+    if (this.endingMatch) return;
+    this.endingMatch = true;
+    try {
+      const wasStaked = this.mode === 'staked';
+      const leaderboard = this.getPublicPlayers().sort((a, b) => b.kills - a.kills || a.deaths - b.deaths);
+      if (wasStaked) {
+        for (const p of this.players.values()) {
+          if ((p.stakeRemaining || 0) > 0 && p.walletId) {
+            creditWallet(p.walletId, p.stakeRemaining!, 'refund', 'match_end_refund', this.matchId);
+            p.stakeRemaining = 0;
+          }
+        }
+      }
+
+      const winner = leaderboard[0];
+      const payoutCkb = wasStaked && winner ? winner.bountyCkb : 0;
+
+      let walletBalanceCkb: number | undefined;
+      if (winner && !winner.isBot) {
+        const winnerInternal = this.players.get(winner.id);
+        if (winnerInternal?.walletId) {
+          walletBalanceCkb = getWalletRecord(winnerInternal.walletId).balanceCkb;
+        }
+      }
+
+      this.matchId = crypto.randomUUID().slice(0, 8);
+      this.timeRemainingSec = MATCH_DURATION_SEC;
+      this.mode = 'free';
+      this.potCkb = 0;
+      for (const p of this.players.values()) {
+        p.kills = 0;
+        p.deaths = 0;
+        p.streak = 0;
+        p.bountyCkb = 0;
+        p.stakeRemaining = 0;
+        p.knockedOut = false;
+        this.respawnPlayer(p);
+      }
+
+      const explorerUrl = wasStaked ? await getActiveChannelExplorerUrl() : undefined;
+
+      if (winner) {
+        this.broadcast({
+          type: 'match_end',
+          winnerId: winner.id,
+          winnerName: winner.name,
+          mode: wasStaked ? 'staked' : 'free',
+          payoutCkb,
+          walletBalanceCkb,
+          explorerUrl,
+          leaderboard,
+        });
+      }
+    } finally {
+      this.endingMatch = false;
+    }
+  }
+
+  private processShot(shooter: InternalPlayer, rawOrigin: Vec3, rawDir: Vec3, weapon: WeaponId) {
     if (!shooter.alive) return;
+    if (
+      !rawOrigin ||
+      !rawDir ||
+      !Number.isFinite(rawOrigin.x) ||
+      !Number.isFinite(rawOrigin.y) ||
+      !Number.isFinite(rawOrigin.z) ||
+      !Number.isFinite(rawDir.x) ||
+      !Number.isFinite(rawDir.y) ||
+      !Number.isFinite(rawDir.z)
+    ) {
+      return;
+    }
     const now = Date.now();
     const spec = WEAPONS[weapon];
-    if (now - shooter.lastShotAt < spec.fireRateMs * 0.75) return;
+    if (now - shooter.lastShotAt < spec.fireRateMs * 0.9) return;
     shooter.lastShotAt = now;
 
+    const expectedOrigin: Vec3 = {
+      x: shooter.position.x,
+      y: shooter.position.y + PLAYER_EYE_HEIGHT,
+      z: shooter.position.z,
+    };
+    const originDelta = Math.hypot(
+      rawOrigin.x - expectedOrigin.x,
+      rawOrigin.y - expectedOrigin.y,
+      rawOrigin.z - expectedOrigin.z,
+    );
+    const origin = originDelta > 1.6 ? expectedOrigin : rawOrigin;
     const dir = this.normalize(rawDir);
 
     let maxDist = spec.range;
@@ -484,15 +618,39 @@ export class ArenaRoom {
         hitPlayer.alive = false;
         hitPlayer.deaths += 1;
         hitPlayer.streak = 0;
-        hitPlayer.respawnAt = now + 3000;
+
+        let bounty = 0;
+        if (this.mode === 'staked' && (shooter.stakeRemaining || 0) > 0) {
+          bounty = Math.min(KILL_BOUNTY_CKB, hitPlayer.stakeRemaining || 0);
+          hitPlayer.stakeRemaining = Math.max(0, (hitPlayer.stakeRemaining || 0) - bounty);
+          this.potCkb = Math.max(0, this.potCkb - bounty);
+          if (hitPlayer.stakeRemaining <= 0) {
+            hitPlayer.knockedOut = true;
+            hitPlayer.respawnAt = 0;
+          } else {
+            hitPlayer.respawnAt = now + 3000;
+          }
+        } else {
+          hitPlayer.respawnAt = now + 3000;
+        }
 
         shooter.kills += 1;
         shooter.streak += 1;
-        shooter.bountyCkb += KILL_BOUNTY_CKB;
-        this.potCkb += KILL_BOUNTY_CKB;
-
-        if (!shooter.isBot && shooter.ws) {
-          void this.claimKillBounty(shooter);
+        if (bounty > 0) {
+          shooter.bountyCkb += bounty;
+          let walletBalanceCkb: number | undefined;
+          if (shooter.walletId) {
+            walletBalanceCkb = creditWallet(shooter.walletId, bounty, 'win', 'kill_bounty', this.matchId).balanceCkb;
+          }
+          if (!shooter.isBot && shooter.ws) {
+            this.send(shooter.ws, {
+              type: 'bounty_claimed',
+              playerId: shooter.id,
+              amountCkb: bounty,
+              totalBountyCkb: shooter.bountyCkb,
+              walletBalanceCkb,
+            });
+          }
         }
 
         const event: KillFeedEvent = {
@@ -503,7 +661,7 @@ export class ArenaRoom {
           victimName: hitPlayer.name,
           weapon,
           headshot,
-          bountyCkb: KILL_BOUNTY_CKB,
+          bountyCkb: bounty,
           timestamp: now,
         };
         this.broadcast({ type: 'kill_feed', event });
@@ -518,20 +676,6 @@ export class ArenaRoom {
         killerId: shooter.id,
       });
     }
-  }
-
-  private async claimKillBounty(shooter: InternalPlayer) {
-    if (!shooter.ws) return;
-    const res = await sendCkbPayout(shooter.payoutPubkey || '', KILL_BOUNTY_CKB);
-    this.send(shooter.ws, {
-      type: 'bounty_claimed',
-      playerId: shooter.id,
-      amountCkb: KILL_BOUNTY_CKB,
-      totalBountyCkb: shooter.bountyCkb,
-      paymentHash: res.paymentHash,
-      explorerUrl: res.explorerUrl,
-      error: res.ok ? undefined : res.error,
-    });
   }
 
   private hasLineOfSight(from: Vec3, to: Vec3): boolean {
@@ -690,6 +834,7 @@ export class ArenaRoom {
       ({
         ws: _ws,
         payoutPubkey: _pk,
+        walletId: _wi,
         lastShotAt: _l,
         respawnAt: _r,
         botTargetYaw: _y,

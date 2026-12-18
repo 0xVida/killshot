@@ -1,20 +1,29 @@
-import { useState } from 'react';
-import type { FiberEntryResponse, HealthStatus, MatchMode, WeaponId } from '../shared/types';
+import { useEffect, useState } from 'react';
+import {
+  cashOutWalletApi,
+  checkWalletDeposit,
+  claimWalletL1Tx,
+  createWalletDeposit,
+  requestWalletAirdrop,
+} from '../services/api';
+import type {
+  HealthStatus,
+  MatchMode,
+  WalletDepositInvoice,
+  WalletState,
+  WeaponId,
+} from '../shared/types';
 
 interface LobbyProps {
   name: string;
   onNameChange: (name: string) => void;
-  payoutPubkey: string;
-  onPayoutPubkeyChange: (pubkey: string) => void;
+  walletId: string;
+  wallet: WalletState | null;
+  onWalletUpdate: (wallet: WalletState) => void;
   health: HealthStatus | null;
-  entry: FiberEntryResponse | null;
-  entryPaid: boolean;
-  entryError: string | null;
-  loadingEntry: boolean;
   skinIndex: number;
   weapon: WeaponId;
   onSelectLoadout: (skinIndex: number, weapon: WeaponId) => void;
-  onCreateEntry: () => void;
   onJoinMatch: (mode: MatchMode) => void;
 }
 
@@ -23,32 +32,149 @@ const SKIN_SLOTS = [0, 1, 2, 3] as const;
 export function Lobby({
   name,
   onNameChange,
-  payoutPubkey,
-  onPayoutPubkeyChange,
+  walletId,
+  wallet,
+  onWalletUpdate,
   health,
-  entry,
-  entryPaid,
-  entryError,
-  loadingEntry,
   skinIndex,
   weapon,
   onSelectLoadout,
-  onCreateEntry,
   onJoinMatch,
 }: LobbyProps) {
   const [selectedMode, setSelectedMode] = useState<MatchMode>('free');
-  const [showKeyDrawer, setShowKeyDrawer] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const [showWallet, setShowWallet] = useState(false);
+  const [walletTab, setWalletTab] = useState<'deposit' | 'cashout'>('deposit');
+  const [depositMethod, setDepositMethod] = useState<'fiber' | 'l1'>('fiber');
+
+  const [depositAmt, setDepositAmt] = useState(50);
+  const [depositInvoice, setDepositInvoice] = useState<WalletDepositInvoice | null>(null);
+  const [depositStatus, setDepositStatus] = useState<string | null>(null);
+  const [depositLoading, setDepositLoading] = useState(false);
+
+  const [txHash, setTxHash] = useState('');
+  const [claimingTx, setClaimingTx] = useState(false);
+
+  const [cashoutDest, setCashoutDest] = useState('');
+  const [cashoutAmt, setCashoutAmt] = useState('50');
+  const [cashingOut, setCashingOut] = useState(false);
+  const [claimingAirdrop, setClaimingAirdrop] = useState(false);
+
+  const [walletMsg, setWalletMsg] = useState<{ ok: boolean; text: string; url?: string } | null>(null);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   const fiberConnected = Boolean(health?.fiber.connected);
   const stakeCkb = health?.stakeCkb ?? 50;
-  const drawerOpen = selectedMode === 'staked' || showKeyDrawer;
+  const balanceCkb = wallet?.balanceCkb ?? 0;
+  const canStake = balanceCkb >= stakeCkb;
+  const canAirdrop = !wallet?.hasCashedOut && balanceCkb < stakeCkb;
 
-  const copyTicket = () => {
-    if (!entry) return;
-    void navigator.clipboard?.writeText(entry.ticket);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1600);
+  const cashoutNum = Number(cashoutAmt);
+  const canCashout = Number.isFinite(cashoutNum) && cashoutNum >= 1 && cashoutNum <= balanceCkb && Boolean(cashoutDest.trim());
+
+  useEffect(() => {
+    if (!depositInvoice) return;
+    const timer = setInterval(async () => {
+      try {
+        const res = await checkWalletDeposit(depositInvoice.paymentHash);
+        if (res.paid && res.wallet) {
+          onWalletUpdate(res.wallet);
+          setDepositInvoice(null);
+          setDepositStatus(null);
+          setWalletMsg({ ok: true, text: `Deposited +${res.amountCkb} CKB` });
+          clearInterval(timer);
+        }
+      } catch (err) {
+        setDepositStatus(err instanceof Error ? err.message : 'Checking payment...');
+      }
+    }, 1500);
+    return () => clearInterval(timer);
+  }, [depositInvoice, onWalletUpdate]);
+
+  const copyText = (key: string, text: string) => {
+    if (!text) return;
+    void navigator.clipboard?.writeText(text);
+    setCopiedKey(key);
+    setTimeout(() => setCopiedKey(null), 1500);
+  };
+
+  const handleCreateDeposit = async () => {
+    setDepositLoading(true);
+    setWalletMsg(null);
+    try {
+      const inv = await createWalletDeposit(walletId, depositAmt);
+      setDepositInvoice(inv);
+      setDepositStatus('Awaiting Fiber payment...');
+    } catch (err) {
+      setWalletMsg({ ok: false, text: err instanceof Error ? err.message : 'Invoice error' });
+    } finally {
+      setDepositLoading(false);
+    }
+  };
+
+  const handleClaimTx = async () => {
+    if (!txHash.trim()) return;
+    setClaimingTx(true);
+    setWalletMsg(null);
+    try {
+      const res = await claimWalletL1Tx(walletId, txHash.trim());
+      if (res.ok && res.wallet) {
+        onWalletUpdate(res.wallet);
+        setTxHash('');
+        setWalletMsg({
+          ok: true,
+          text: `Credited +${res.creditedCkb} CKB`,
+          url: res.explorerUrl,
+        });
+      } else {
+        setWalletMsg({ ok: false, text: res.error || 'Could not verify TX' });
+      }
+    } catch (err) {
+      setWalletMsg({ ok: false, text: err instanceof Error ? err.message : 'Could not verify TX' });
+    } finally {
+      setClaimingTx(false);
+    }
+  };
+
+  const handleAirdrop = async () => {
+    setClaimingAirdrop(true);
+    setWalletMsg(null);
+    try {
+      const res = await requestWalletAirdrop(walletId);
+      if (res.wallet) onWalletUpdate(res.wallet);
+      if (res.ok) {
+        setWalletMsg({ ok: true, text: `Airdropped +${res.creditedCkb} CKB (to ${stakeCkb} CKB)` });
+      } else {
+        setWalletMsg({ ok: false, text: res.error || 'Airdrop unavailable' });
+      }
+    } catch (err) {
+      setWalletMsg({ ok: false, text: err instanceof Error ? err.message : 'Airdrop failed' });
+    } finally {
+      setClaimingAirdrop(false);
+    }
+  };
+
+  const handleCashOut = async () => {
+    if (!canCashout) return;
+    setCashingOut(true);
+    setWalletMsg(null);
+    try {
+      const res = await cashOutWalletApi(walletId, cashoutDest, cashoutNum);
+      if (res.wallet) onWalletUpdate(res.wallet);
+      if (res.ok) {
+        setCashoutDest('');
+        setWalletMsg({
+          ok: true,
+          text: `Withdrew ${res.amountCkb} CKB`,
+          url: res.explorerUrl,
+        });
+      } else {
+        setWalletMsg({ ok: false, text: res.error || 'Cashout failed' });
+      }
+    } catch (err) {
+      setWalletMsg({ ok: false, text: err instanceof Error ? err.message : 'Cashout failed' });
+    } finally {
+      setCashingOut(false);
+    }
   };
 
   const handleDeploy = () => {
@@ -56,32 +182,23 @@ export function Lobby({
       onJoinMatch('free');
       return;
     }
-    if (entryPaid) {
+    if (canStake) {
       onJoinMatch('staked');
       return;
     }
-    if (!entry && fiberConnected && !loadingEntry) {
-      onCreateEntry();
-    }
+    setShowWallet(true);
+    setWalletTab('deposit');
   };
-
-  const deployDisabled =
-    selectedMode === 'staked' && !entryPaid && (Boolean(entry) || !fiberConnected || loadingEntry);
 
   const deploySub =
     selectedMode === 'free'
-      ? 'FREE FOR ALL · +5 CKB BOUNTY'
-      : entryPaid
-        ? `STAKED ${stakeCkb} CKB · READY`
-        : entry
-          ? 'AWAITING FIBER PAYMENT'
-          : !fiberConnected
-            ? 'FIBER OFFLINE'
-            : `STAKE ${stakeCkb} CKB TO DEPLOY`;
+      ? 'FREE PRACTICE · 0 CKB'
+      : canStake
+        ? `STAKE ${stakeCkb} CKB · READY`
+        : `NEED ${stakeCkb} CKB · DEPOSIT`;
 
   return (
     <div className="ks-lobby ks-lobby--codm">
-      {/* Top Strip: Brand + Inline Callsign (left) | Fiber Status (right) */}
       <header className="ks-codm-top">
         <div className="ks-codm-brand-group">
           <div className="ks-codm-brand">
@@ -101,15 +218,17 @@ export function Lobby({
           </div>
         </div>
 
-        <div className="ks-codm-status">
-          <span className={fiberConnected ? 'ks-dot-live' : 'ks-dot-off'} />
-          <span>{fiberConnected ? 'FIBER LIVE' : 'FIBER OFFLINE'}</span>
-          <span className="ks-min-sep">|</span>
-          <span className="ks-mono-amber">+5 CKB/KILL</span>
-        </div>
+        <button
+          type="button"
+          className="ks-codm-wallet-btn"
+          onClick={() => setShowWallet((v) => !v)}
+          title="Open in-game CKB wallet"
+        >
+          <span className="ks-wallet-btn-bal">{balanceCkb} CKB</span>
+          <span className="ks-wallet-btn-label">WALLET ▸</span>
+        </button>
       </header>
 
-      {/* Bottom-Left Loadout Strip */}
       <aside className="ks-codm-loadout" aria-label="Operator loadout">
         <div className="ks-loadout-row">
           <span className="ks-loadout-label">OP SKIN</span>
@@ -147,7 +266,6 @@ export function Lobby({
         </div>
       </aside>
 
-      {/* Right Rail Mode Stack + Bottom-Right Primary CTA */}
       <aside className="ks-codm-right">
         <div className="ks-rail-stack">
           <div className="ks-rail-spine" aria-hidden="true" />
@@ -163,8 +281,8 @@ export function Lobby({
               </span>
             )}
             <div className="ks-mode-copy">
-              <span className="ks-mode-title">FREE FOR ALL</span>
-              <span className="ks-mode-sub">+5 CKB / ELIMINATION</span>
+              <span className="ks-mode-title">FREE PRACTICE</span>
+              <span className="ks-mode-sub">0 CKB BUY-IN · BOT ARENA</span>
             </div>
             <span className="ks-mode-hex">FFA</span>
           </button>
@@ -181,69 +299,15 @@ export function Lobby({
             )}
             <div className="ks-mode-copy">
               <span className="ks-mode-title">STAKED {stakeCkb} CKB</span>
-              <span className="ks-mode-sub">HIGH-STAKES POT MATCH</span>
+              <span className="ks-mode-sub">+5 CKB/KILL · WINNER POT</span>
             </div>
             <span className="ks-mode-hex">{stakeCkb}C</span>
           </button>
         </div>
 
-        <div className="ks-rail-tools">
-          <button
-            type="button"
-            className="ks-key-toggle"
-            onClick={() => setShowKeyDrawer((v) => !v)}
-          >
-            {drawerOpen && selectedMode === 'free' ? 'HIDE PAYOUT KEY ▴' : 'PAYOUT KEY ▾'}
-          </button>
-        </div>
-
-        {drawerOpen && (
-          <div className="ks-codm-drawer">
-            <div className="ks-input-wrap">
-              <span className="ks-input-prefix">PK</span>
-              <input
-                className="ks-input ks-input--mono"
-                value={payoutPubkey}
-                onChange={(e) => onPayoutPubkeyChange(e.target.value)}
-                placeholder="Optional Fiber payout pubkey"
-              />
-            </div>
-
-            {selectedMode === 'staked' && (
-              <>
-                {entryError && <div className="ks-error-strip">{entryError}</div>}
-
-                {!entry ? (
-                  <button
-                    type="button"
-                    className="ks-btn ks-btn--stake"
-                    disabled={loadingEntry || !fiberConnected}
-                    onClick={onCreateEntry}
-                  >
-                    {loadingEntry ? 'CREATING INVOICE...' : `CREATE ${stakeCkb} CKB INVOICE`}
-                  </button>
-                ) : !entryPaid ? (
-                  <div className="ks-invoice-term">
-                    <div className="ks-invoice-code">{entry.ticket}</div>
-                    <div className="ks-invoice-foot">
-                      <span className="ks-awaiting">AWAITING PAYMENT...</span>
-                      <button type="button" className="ks-copy-btn" onClick={copyTicket}>
-                        {copied ? 'COPIED' : 'COPY'}
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="ks-paid-chip">STAKE CONFIRMED · {stakeCkb} CKB LOCKED</div>
-                )}
-              </>
-            )}
-          </div>
-        )}
-
         <button
           type="button"
           className="ks-codm-deploy"
-          disabled={deployDisabled}
           onClick={handleDeploy}
         >
           <span className="ks-deploy-pip" aria-hidden="true">
@@ -253,6 +317,238 @@ export function Lobby({
           <span className="ks-deploy-sub">{deploySub}</span>
         </button>
       </aside>
+
+      {showWallet && (
+        <div
+          className="ks-wallet-backdrop"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowWallet(false);
+          }}
+        >
+          <aside className="ks-wallet-sidebar" role="dialog" aria-modal="true" aria-label="In-game CKB wallet">
+            <div className="ks-wallet-modal-head">
+              <div className="ks-tel-k">IN-GAME CKB WALLET</div>
+              <button
+                type="button"
+                className="ks-wallet-close"
+                onClick={() => setShowWallet(false)}
+                aria-label="Close wallet"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="ks-wallet-hero">
+              <div className="ks-wallet-hero-label">AVAILABLE BALANCE</div>
+              <div className="ks-wallet-hero-bal">{balanceCkb} <span>CKB</span></div>
+              <div className="ks-wallet-hero-stats">
+                <span>WON {wallet?.wonCkb ?? 0}</span>
+                <span>DEPOSITED {wallet?.depositedCkb ?? 0}</span>
+                <span>CASHED {wallet?.cashedOutCkb ?? 0}</span>
+              </div>
+            </div>
+
+            <div className="ks-wallet-tabs">
+              <button
+                type="button"
+                className={`ks-wallet-tab ${walletTab === 'deposit' ? 'is-active' : ''}`}
+                onClick={() => {
+                  setWalletTab('deposit');
+                  setWalletMsg(null);
+                }}
+              >
+                DEPOSIT
+              </button>
+              <button
+                type="button"
+                className={`ks-wallet-tab ${walletTab === 'cashout' ? 'is-active' : ''}`}
+                onClick={() => {
+                  setWalletTab('cashout');
+                  setWalletMsg(null);
+                }}
+                title="To prevent pool drain, airdrops are disabled after your first cashout. Fund externally via Fiber or CKB L1 to keep playing."
+              >
+                CASH OUT
+              </button>
+            </div>
+
+            {walletMsg && (
+              <div className={walletMsg.ok ? 'ks-paid-chip' : 'ks-error-strip'}>
+                {walletMsg.text}{' '}
+                {walletMsg.url && (
+                  <a href={walletMsg.url} target="_blank" rel="noreferrer" className="ks-wallet-link">
+                    TX
+                  </a>
+                )}
+              </div>
+            )}
+
+            {walletTab === 'deposit' ? (
+              <div className="ks-wallet-pane">
+                <button
+                  type="button"
+                  className="ks-btn ks-btn--stake ks-wallet-full"
+                  disabled={!canAirdrop || claimingAirdrop}
+                  onClick={handleAirdrop}
+                  title={
+                    wallet?.hasCashedOut
+                      ? 'Airdrops disabled after first cashout to prevent pool drain'
+                      : balanceCkb >= stakeCkb
+                        ? `Available when balance is below ${stakeCkb} CKB`
+                        : `Refill wallet to ${stakeCkb} CKB from user airdrop pool`
+                  }
+                >
+                  {claimingAirdrop
+                    ? 'CLAIMING...'
+                    : wallet?.hasCashedOut
+                      ? 'AIRDROP LOCKED (CASHED OUT)'
+                      : balanceCkb >= stakeCkb
+                        ? `AIRDROP READY BELOW ${stakeCkb} CKB`
+                        : `FREE REFILL TO ${stakeCkb} CKB`}
+                </button>
+
+                <div className="ks-wallet-subtabs">
+                  <button
+                    type="button"
+                    className={`ks-wallet-subtab ${depositMethod === 'fiber' ? 'is-active' : ''}`}
+                    onClick={() => setDepositMethod('fiber')}
+                  >
+                    FIBER INVOICE
+                  </button>
+                  <button
+                    type="button"
+                    className={`ks-wallet-subtab ${depositMethod === 'l1' ? 'is-active' : ''}`}
+                    onClick={() => setDepositMethod('l1')}
+                  >
+                    CKB ADDRESS
+                  </button>
+                </div>
+
+                {depositMethod === 'fiber' ? (
+                  <div className="ks-wallet-section">
+                    <div className="ks-wallet-pills">
+                      {[50, 100, 250].map((amt) => (
+                        <button
+                          key={amt}
+                          type="button"
+                          className={`ks-loadout-btn ks-wallet-amt-btn ${depositAmt === amt ? 'is-active' : ''}`}
+                          onClick={() => setDepositAmt(amt)}
+                        >
+                          {amt} CKB
+                        </button>
+                      ))}
+                    </div>
+                    <button
+                      type="button"
+                      className="ks-btn ks-btn--stake ks-wallet-full"
+                      disabled={depositLoading || !fiberConnected}
+                      onClick={handleCreateDeposit}
+                    >
+                      {depositLoading ? 'CREATING...' : `CREATE ${depositAmt} CKB INVOICE`}
+                    </button>
+
+                    {depositInvoice && (
+                      <div className="ks-invoice-term">
+                        <div className="ks-invoice-code">{depositInvoice.invoiceAddress}</div>
+                        <div className="ks-invoice-foot">
+                          <span className="ks-awaiting">{depositStatus}</span>
+                          <div className="ks-wallet-inv-actions">
+                            <button
+                              type="button"
+                              className="ks-copy-btn"
+                              onClick={() => copyText('inv', depositInvoice.invoiceAddress)}
+                            >
+                              {copiedKey === 'inv' ? 'COPIED' : 'COPY'}
+                            </button>
+                            <button
+                              type="button"
+                              className="ks-copy-btn"
+                              onClick={() => {
+                                setDepositInvoice(null);
+                                setDepositStatus(null);
+                              }}
+                            >
+                              CANCEL
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div className="ks-wallet-section">
+                    <div className="ks-wallet-l1-head">
+                      <span>SEND CKB TO THIS TESTNET ADDRESS</span>
+                      {wallet?.depositAddress && (
+                        <button
+                          type="button"
+                          className="ks-copy-btn"
+                          onClick={() => copyText('addr', wallet.depositAddress)}
+                        >
+                          {copiedKey === 'addr' ? 'COPIED' : 'COPY ADDR'}
+                        </button>
+                      )}
+                    </div>
+                    <div className="ks-wallet-addr">
+                      {wallet?.depositAddress || 'Deposit address unavailable — check Fiber node / CKB_DEPOSIT_ADDRESS'}
+                    </div>
+                    <input
+                      className="ks-wallet-field"
+                      value={txHash}
+                      onChange={(e) => setTxHash(e.target.value)}
+                      placeholder="Paste confirmed TX hash (0x...)"
+                    />
+                    <button
+                      type="button"
+                      className="ks-btn ks-btn--stake ks-wallet-full"
+                      disabled={claimingTx || !txHash.trim() || !wallet?.depositAddress}
+                      onClick={handleClaimTx}
+                    >
+                      {claimingTx ? 'VERIFYING...' : 'CLAIM CKB DEPOSIT'}
+                    </button>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="ks-wallet-pane">
+                <input
+                  className="ks-wallet-field"
+                  value={cashoutDest}
+                  onChange={(e) => setCashoutDest(e.target.value)}
+                  placeholder="Fiber invoice (fibt...) or pubkey (02/03...)"
+                />
+                <div className="ks-wallet-claim-row">
+                  <input
+                    className="ks-wallet-field"
+                    type="number"
+                    min={1}
+                    max={Math.max(1, balanceCkb)}
+                    value={cashoutAmt}
+                    onChange={(e) => setCashoutAmt(e.target.value)}
+                    placeholder="Amount (CKB)"
+                  />
+                  <button
+                    type="button"
+                    className="ks-copy-btn"
+                    onClick={() => setCashoutAmt(String(balanceCkb))}
+                  >
+                    MAX
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  className="ks-btn ks-btn--stake ks-wallet-full"
+                  disabled={cashingOut || !canCashout}
+                  onClick={handleCashOut}
+                  title="To prevent pool drain, airdrops are disabled after your first cashout. Fund externally via Fiber or CKB L1 to keep playing."
+                >
+                  {cashingOut ? 'SENDING...' : 'WITHDRAW CKB'}
+                </button>
+              </div>
+            )}
+          </aside>
+        </div>
+      )}
     </div>
   );
 }

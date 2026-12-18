@@ -18,9 +18,11 @@ interface HudProps {
   killBanner: string | null;
   bountyStream: BountyStreamItem[];
   showBoard: boolean;
+  stakeCkb?: number;
   matchResult: {
     winnerId?: string;
     winnerName: string;
+    mode?: 'free' | 'staked';
     payoutCkb: number;
     paymentHash?: string;
     explorerUrl?: string;
@@ -53,6 +55,7 @@ export function Hud({
   killBanner,
   bountyStream,
   showBoard,
+  stakeCkb = 50,
   matchResult,
   onDismissResult,
   onReturnToLobby,
@@ -280,33 +283,37 @@ export function Hud({
       )}
 
       {/* Tactical Eliminated & Respawn Countdown Strip */}
-      {me && !me.alive && (
+      {me && !me.alive && !matchResult && (
         <div className="eliminated-overlay">
           <div className="ks-elim-banner">
-            <div className="ks-elim-tag">KIA · ELIMINATED</div>
+            <div className="ks-elim-tag">{me.knockedOut ? 'KNOCKED OUT · 0 CKB STAKE LEFT' : 'KIA · ELIMINATED'}</div>
             {lastDeath && (
               <div className="ks-elim-by">
                 BY <strong>{lastDeath.killerName}</strong> · [{WEAPONS[lastDeath.weapon].name}
                 {lastDeath.headshot ? ' · HEADSHOT' : ''}]
               </div>
             )}
-            <div className="ks-elim-timer">REDEPLOYING IN {(respawnMs / 1000).toFixed(1)}S</div>
-            <div className="ks-respawn-track">
-              <div key={deathKey} className="ks-respawn-fill" />
-            </div>
+            {me.knockedOut ? (
+              <button type="button" className="ks-btn ks-btn--stake interactive" onClick={onReturnToLobby}>
+                RETURN TO LOBBY
+              </button>
+            ) : (
+              <>
+                <div className="ks-elim-timer">REDEPLOYING IN {(respawnMs / 1000).toFixed(1)}S</div>
+                <div className="ks-respawn-track">
+                  <div key={deathKey} className="ks-respawn-fill" />
+                </div>
+              </>
+            )}
           </div>
         </div>
       )}
 
       {/* Pause / Tap-to-Deploy Tactical Overlay */}
-      {!locked && !matchResult && (
+      {!locked && !matchResult && !me?.knockedOut && (
         <div
           className="interactive lock-backdrop"
           onClick={onRequestLock}
-          onTouchStart={(e) => {
-            e.preventDefault();
-            onRequestLock();
-          }}
         >
           <div className="ks-modal lock-card">
             <div className="ks-modal-tag">
@@ -327,6 +334,16 @@ export function Hud({
               </div>
             )}
             <div className="ks-lock-cta">▸ {isTouch ? 'TAP SCREEN' : 'CLICK ANYWHERE'}</div>
+            <button
+              type="button"
+              className="ks-copy-btn"
+              onClick={(e) => {
+                e.stopPropagation();
+                onReturnToLobby();
+              }}
+            >
+              LEAVE MATCH
+            </button>
           </div>
         </div>
       )}
@@ -403,20 +420,71 @@ export function Hud({
               ))}
             </div>
 
-            <div className="ks-settlement">
-              <div>
-                <div className="ks-tel-k">MATCH POT / SETTLEMENT</div>
-                <div className="ks-settlement-amt">{matchResult.payoutCkb} CKB</div>
-              </div>
-              <a
-                href={matchResult.explorerUrl || 'https://pudge.explorer.nervos.org/'}
-                target="_blank"
-                rel="noreferrer"
-                className="ks-explorer-btn"
-              >
-                NERVOS EXPLORER ↗
-              </a>
+            <div className="ks-postmatch-board">
+              <table className="ks-board-table">
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>OPERATOR</th>
+                    <th>K</th>
+                    <th>D</th>
+                    <th>NET</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {resultSorted.map((p, idx) => {
+                    const isStaked = matchResult.mode === 'staked';
+                    const lost = isStaked ? Math.max(0, stakeCkb - (p.stakeRemaining ?? stakeCkb)) : 0;
+                    const net = p.bountyCkb - lost;
+                    return (
+                      <tr key={p.id} className={p.id === localId ? 'is-me' : ''}>
+                        <td>{idx + 1}</td>
+                        <td>{p.name}</td>
+                        <td>{p.kills}</td>
+                        <td>{p.deaths}</td>
+                        <td className={net > 0 ? 'ks-net-pos' : net < 0 ? 'ks-net-neg' : ''}>
+                          {isStaked ? `${net > 0 ? '+' : ''}${net} CKB` : `${p.kills}K`}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
+
+            {(() => {
+              const myRow = resultSorted.find((p) => p.id === localId);
+              const isStaked = matchResult.mode === 'staked';
+              const myLost = isStaked && myRow ? Math.max(0, stakeCkb - (myRow.stakeRemaining ?? stakeCkb)) : 0;
+              const myWon = myRow?.bountyCkb ?? 0;
+              const myNet = myWon - myLost;
+              return (
+                <div className="ks-settlement">
+                  <div>
+                    <div className="ks-tel-k">
+                      {isStaked ? `YOUR NET RESULT (WON +${myWon} · LOST -${myLost})` : 'PRACTICE SESSION'}
+                    </div>
+                    <div
+                      className={`ks-settlement-amt ${
+                        isStaked ? (myNet > 0 ? 'ks-net-pos' : myNet < 0 ? 'ks-net-neg' : '') : ''
+                      }`}
+                    >
+                      {isStaked ? `${myNet > 0 ? '+' : ''}${myNet} CKB` : '0 CKB'}
+                    </div>
+                  </div>
+                  {matchResult.explorerUrl && (
+                    <a
+                      href={matchResult.explorerUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="ks-explorer-btn"
+                    >
+                      NERVOS EXPLORER ↗
+                    </a>
+                  )}
+                </div>
+              );
+            })()}
 
             <div className="ks-postmatch-actions">
               <button type="button" className="ks-btn ks-btn--menu" onClick={onReturnToLobby}>

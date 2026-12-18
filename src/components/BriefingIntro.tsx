@@ -102,7 +102,7 @@ export function BriefingIntro({
         <div className="ks-brief-mission-pill">
           <span className="ks-brief-pill-tag">GHOST TOWN · SECTOR 04</span>
           <span className="ks-brief-pill-mode">
-            FREE FOR ALL · {mode === 'staked' ? `${stakeCkb} CKB STAKED` : '+5 CKB / KILL'}
+            {mode === 'staked' ? `STAKED ARENA · ${stakeCkb} CKB` : 'FREE PRACTICE · 0 CKB'}
           </span>
         </div>
         <div className="ks-brief-fiber-pill">

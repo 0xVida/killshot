@@ -7,16 +7,16 @@ import { Lobby } from './components/Lobby';
 import { NewPacksShowcase } from './components/NewPacksShowcase';
 import { ArenaEngine } from './game/ArenaEngine';
 import { soundFX } from './game/sound';
-import { checkEntryStatus, createMatchEntry, fetchHealth } from './services/api';
+import { fetchHealth, fetchWallet } from './services/api';
 import type {
   BountyStreamItem,
-  FiberEntryResponse,
   HealthStatus,
   KillFeedEvent,
   MatchMode,
   MatchSnapshot,
   PlayerState,
   ServerMessage,
+  WalletState,
   WeaponId,
 } from './shared/types';
 
@@ -46,12 +46,15 @@ export default function App() {
   const [skinIndex, setSkinIndex] = useState(0);
   const [weapon, setWeapon] = useState<WeaponId>('ar');
   const [name, setName] = useState('Ghost-01');
-  const [payoutPubkey, setPayoutPubkey] = useState(() => localStorage.getItem('killshot_fiber_pubkey') || '');
+  const [walletId] = useState(() => {
+    const saved = localStorage.getItem('killshot_wallet_id');
+    if (saved) return saved;
+    const next = `w_${Math.random().toString(36).slice(2, 12)}`;
+    localStorage.setItem('killshot_wallet_id', next);
+    return next;
+  });
+  const [wallet, setWallet] = useState<WalletState | null>(null);
   const [health, setHealth] = useState<HealthStatus | null>(null);
-  const [entry, setEntry] = useState<FiberEntryResponse | null>(null);
-  const [entryPaid, setEntryPaid] = useState(false);
-  const [entryError, setEntryError] = useState<string | null>(null);
-  const [loadingEntry, setLoadingEntry] = useState(false);
   const [bountyStream, setBountyStream] = useState<BountyStreamItem[]>([]);
 
   const [snapshot, setSnapshot] = useState<MatchSnapshot | null>(null);
@@ -77,6 +80,7 @@ export default function App() {
   const [matchResult, setMatchResult] = useState<{
     winnerId?: string;
     winnerName: string;
+    mode?: MatchMode;
     payoutCkb: number;
     paymentHash?: string;
     explorerUrl?: string;
@@ -85,7 +89,8 @@ export default function App() {
 
   useEffect(() => {
     void fetchHealth().then(setHealth);
-  }, []);
+    void fetchWallet(walletId).then(setWallet);
+  }, [walletId]);
 
   useEffect(() => {
     if (!arenaLoading) {
@@ -97,18 +102,6 @@ export default function App() {
     }, 90);
     return () => clearInterval(timer);
   }, [arenaLoading]);
-
-  useEffect(() => {
-    if (!entry || entryPaid) return;
-    const timer = setInterval(async () => {
-      const status = await checkEntryStatus(entry.paymentHash);
-      if (status.paid) {
-        setEntryPaid(true);
-        clearInterval(timer);
-      }
-    }, 1200);
-    return () => clearInterval(timer);
-  }, [entry, entryPaid]);
 
   useEffect(() => {
     const onTab = (e: KeyboardEvent) => {
@@ -181,16 +174,26 @@ export default function App() {
           type: 'join',
           name,
           mode: matchMode,
-          paymentHash: entry?.paymentHash,
-          payoutPubkey: payoutPubkey.trim() || undefined,
+          walletId,
         }),
       );
     };
 
     ws.onmessage = (evt) => {
-      const msg = JSON.parse(evt.data as string) as ServerMessage;
+      let msg: ServerMessage;
+      try {
+        msg = JSON.parse(evt.data as string) as ServerMessage;
+      } catch {
+        return;
+      }
       if (msg.type === 'welcome') {
         playerIdRef.current = msg.playerId;
+        setMatchMode(msg.mode);
+        if (typeof msg.walletBalanceCkb === 'number') {
+          setWallet((prev) => (prev ? { ...prev, balanceCkb: msg.walletBalanceCkb! } : prev));
+        } else {
+          void fetchWallet(walletId).then(setWallet);
+        }
       } else if (msg.type === 'snapshot') {
         setSnapshot(msg.snapshot);
         const me = msg.snapshot.players.find((p) => p.id === playerIdRef.current);
@@ -223,6 +226,9 @@ export default function App() {
       } else if (msg.type === 'kill_feed') {
         setKillFeed((prev) => [msg.event, ...prev].slice(0, 5));
       } else if (msg.type === 'bounty_claimed') {
+        if (typeof msg.walletBalanceCkb === 'number') {
+          setWallet((prev) => (prev ? { ...prev, balanceCkb: msg.walletBalanceCkb! } : prev));
+        }
         const item: BountyStreamItem = {
           id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
           amountCkb: msg.amountCkb,
@@ -236,9 +242,13 @@ export default function App() {
         document.exitPointerLock?.();
         matchEndedRef.current = true;
         engineRef.current?.setMatchEnded(true);
+        if (typeof msg.walletBalanceCkb === 'number') {
+          setWallet((prev) => (prev ? { ...prev, balanceCkb: msg.walletBalanceCkb! } : prev));
+        }
         setMatchResult({
           winnerId: msg.winnerId,
           winnerName: msg.winnerName,
+          mode: msg.mode,
           payoutCkb: msg.payoutCkb,
           paymentHash: msg.paymentHash,
           explorerUrl: msg.explorerUrl,
@@ -247,30 +257,17 @@ export default function App() {
       }
     };
 
+    ws.onerror = () => {
+      if (wsRef.current === ws) {
+        setScreen('lobby');
+      }
+    };
+
     return () => {
       ws.close();
       if (wsRef.current === ws) wsRef.current = null;
     };
-  }, [screen === 'lobby' ? 'lobby' : 'active', matchMode]);
-
-  const handleCreateEntry = async () => {
-    setLoadingEntry(true);
-    setEntryError(null);
-    try {
-      const data = await createMatchEntry(name, health?.stakeCkb ?? 50);
-      setEntry(data);
-      setEntryPaid(false);
-    } catch (err) {
-      setEntryError(err instanceof Error ? err.message : 'Failed to create Fiber invoice');
-    } finally {
-      setLoadingEntry(false);
-    }
-  };
-
-  const handlePayoutPubkeyChange = useCallback((val: string) => {
-    setPayoutPubkey(val);
-    localStorage.setItem('killshot_fiber_pubkey', val);
-  }, []);
+  }, [screen === 'lobby' ? 'lobby' : 'active']);
 
   const handleSelectLoadout = useCallback((nextSkin: number, nextWeapon: WeaponId) => {
     setSkinIndex(nextSkin);
@@ -310,7 +307,8 @@ export default function App() {
     setBountyStream([]);
     setLocked(false);
     setScreen('lobby');
-  }, []);
+    void fetchWallet(walletId).then(setWallet);
+  }, [walletId]);
   const handleRequestLock = useCallback(() => {
     if (isTouch) engineRef.current?.enableTouchPlay();
     else engineRef.current?.requestLock();
@@ -354,17 +352,13 @@ export default function App() {
         <Lobby
           name={name}
           onNameChange={setName}
-          payoutPubkey={payoutPubkey}
-          onPayoutPubkeyChange={handlePayoutPubkeyChange}
+          walletId={walletId}
+          wallet={wallet}
+          onWalletUpdate={setWallet}
           health={health}
-          entry={entry}
-          entryPaid={entryPaid}
-          entryError={entryError}
-          loadingEntry={loadingEntry}
           skinIndex={skinIndex}
           weapon={weapon}
           onSelectLoadout={handleSelectLoadout}
-          onCreateEntry={handleCreateEntry}
           onJoinMatch={joinMatch}
         />
       )}
@@ -395,6 +389,7 @@ export default function App() {
           killBanner={killBanner}
           bountyStream={bountyStream}
           showBoard={showBoard}
+          stakeCkb={health?.stakeCkb ?? 50}
           matchResult={matchResult}
           onDismissResult={handleDismissResult}
           onReturnToLobby={handleReturnToLobby}

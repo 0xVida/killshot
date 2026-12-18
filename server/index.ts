@@ -15,6 +15,15 @@ import {
   getEntryStatus,
   sendCkbPayout,
 } from './fiber';
+import {
+  cashOutWallet,
+  checkFiberDeposit,
+  createFiberDeposit,
+  getPoolsSummary,
+  getWalletOverview,
+  requestUserAirdrop,
+  verifyL1TxDeposit,
+} from './wallet';
 import type { ClientMessage } from '../src/shared/types';
 
 const PORT = Number(process.env.PORT || 8080);
@@ -54,10 +63,81 @@ app.get('/api/fiber/entry/:paymentHash', async (req, res) => {
 });
 
 app.post('/api/fiber/payout', async (req, res) => {
+  const adminKey = process.env.ADMIN_API_KEY;
+  if (!adminKey || req.headers['x-admin-key'] !== adminKey) {
+    res.status(403).json({ ok: false, error: 'forbidden' });
+    return;
+  }
   const recipient = String(req.body?.recipient || '');
   const amountCkb = Number(req.body?.amountCkb || 5);
   const result = await sendCkbPayout(recipient, amountCkb);
   res.json(result);
+});
+
+app.get('/api/wallet/:walletId', async (req, res) => {
+  try {
+    const overview = await getWalletOverview(req.params.walletId);
+    res.json(overview);
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'wallet lookup failed' });
+  }
+});
+
+app.post('/api/wallet/deposit', async (req, res) => {
+  try {
+    const walletId = String(req.body?.walletId || 'default');
+    const amountCkb = Number(req.body?.amountCkb || STAKE_CKB);
+    const deposit = await createFiberDeposit(walletId, amountCkb);
+    res.json(deposit);
+  } catch (err) {
+    res.status(502).json({ error: err instanceof Error ? err.message : 'deposit invoice failed' });
+  }
+});
+
+app.get('/api/wallet/deposit/:paymentHash', async (req, res) => {
+  try {
+    const status = await checkFiberDeposit(req.params.paymentHash);
+    res.json(status);
+  } catch (err) {
+    res.status(502).json({ paid: false, status: 'Error', error: err instanceof Error ? err.message : 'deposit check failed' });
+  }
+});
+
+app.post('/api/wallet/claim-tx', async (req, res) => {
+  try {
+    const walletId = String(req.body?.walletId || 'default');
+    const txHash = String(req.body?.txHash || '');
+    const result = await verifyL1TxDeposit(walletId, txHash);
+    res.status(result.ok ? 200 : 400).json(result);
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err instanceof Error ? err.message : 'tx claim failed' });
+  }
+});
+
+app.post('/api/wallet/cashout', async (req, res) => {
+  try {
+    const walletId = String(req.body?.walletId || 'default');
+    const destination = String(req.body?.destination || '');
+    const amountCkb = Number(req.body?.amountCkb || 0);
+    const result = await cashOutWallet(walletId, destination, amountCkb);
+    res.status(result.ok ? 200 : 400).json(result);
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err instanceof Error ? err.message : 'cashout failed' });
+  }
+});
+
+app.post('/api/wallet/airdrop', (req, res) => {
+  try {
+    const walletId = String(req.body?.walletId || 'default');
+    const result = requestUserAirdrop(walletId, STAKE_CKB);
+    res.status(result.ok ? 200 : 400).json(result);
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err instanceof Error ? err.message : 'airdrop failed' });
+  }
+});
+
+app.get('/api/pools', (_req, res) => {
+  res.json(getPoolsSummary());
 });
 
 const distDir = path.resolve(process.cwd(), 'dist');
@@ -75,7 +155,7 @@ wss.on('connection', (ws) => {
     try {
       const msg = JSON.parse(raw.toString()) as ClientMessage;
       if (msg.type === 'join' && !playerId) {
-        playerId = room.addClient(ws, msg.name, msg.mode, msg.payoutPubkey);
+        playerId = room.addClient(ws, msg.name, msg.mode, msg.payoutPubkey, msg.walletId);
       } else if (playerId) {
         room.handleMessage(playerId, msg);
       }

@@ -3,19 +3,21 @@ import type { FiberEntryResponse, FiberSettlementStatus } from '../src/shared/ty
 const getFiberRpcUrl = () => process.env.FIBER_RPC_URL || 'http://127.0.0.1:8227';
 const getDefaultRecipient = () => process.env.FIBER_PAYOUT_PUBKEY || '';
 const getExplorerBase = () => process.env.CKB_EXPLORER_URL || 'https://pudge.explorer.nervos.org';
-const SHANNONS_PER_CKB = 100_000_000n;
 
 function ckbToHexShannons(amountCkb: number): string {
-  const shannons = BigInt(Math.max(1, Math.round(amountCkb))) * SHANNONS_PER_CKB;
+  if (!Number.isFinite(amountCkb) || amountCkb <= 0) {
+    throw new Error('Invalid CKB amount');
+  }
+  const shannons = BigInt(Math.round(amountCkb * 100)) * 1_000_000n;
   return `0x${shannons.toString(16)}`;
 }
 
-async function callFiberRpc<T>(method: string, params: unknown[]): Promise<T> {
+export async function callFiberRpc<T>(method: string, params: unknown[], timeoutMs = 4000): Promise<T> {
   const res = await fetch(getFiberRpcUrl(), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ jsonrpc: '2.0', id: Date.now(), method, params }),
-    signal: AbortSignal.timeout(4000),
+    signal: AbortSignal.timeout(timeoutMs),
   });
   if (!res.ok) {
     throw new Error(`Fiber RPC HTTP ${res.status}`);
@@ -40,7 +42,7 @@ export async function checkFiberNodeStatus(): Promise<{ connected: boolean; rpcU
   }
 }
 
-async function getActiveChannelExplorerUrl(): Promise<string | undefined> {
+export async function getActiveChannelExplorerUrl(): Promise<string | undefined> {
   try {
     const data = await callFiberRpc<{ channels?: Array<{ channel_outpoint?: string }> }>('list_channels', [{}]);
     const outpoint = data.channels?.[0]?.channel_outpoint;
@@ -98,11 +100,42 @@ export async function sendCkbPayout(
   }
 
   try {
-    const isInvoice = target.startsWith('fib') || target.startsWith('ckb');
+    const isInvoice = /^fib[tb]1/i.test(target);
+    if (isInvoice) {
+      try {
+        const parsed = await callFiberRpc<{ invoice?: { amount?: string } }>('parse_invoice', [{ invoice: target }], 4000);
+        const invAmountHex = parsed?.invoice?.amount;
+        if (invAmountHex) {
+          const invShannons = BigInt(invAmountHex);
+          const expectedShannons = BigInt(Math.round(amountCkb * 100)) * 1_000_000n;
+          if (invShannons !== expectedShannons) {
+            return {
+              ok: false,
+              error: `Invoice amount (${Number(invShannons) / 1e8} CKB) does not match requested cashout (${amountCkb} CKB)`,
+            };
+          }
+        }
+      } catch (err) {
+        return {
+          ok: false,
+          error: err instanceof Error ? err.message : 'Invalid Fiber invoice',
+        };
+      }
+    }
     const params = isInvoice
       ? [{ invoice: target }]
       : [{ target_pubkey: target, amount: ckbToHexShannons(amountCkb), keysend: true }];
-    const res = await callFiberRpc<{ payment_hash?: string }>('send_payment', params);
+    const res = await callFiberRpc<{ payment_hash?: string; status?: string; failed_error?: string }>(
+      'send_payment',
+      params,
+      15000,
+    );
+    if (res.status === 'Failed' || res.failed_error) {
+      return {
+        ok: false,
+        error: res.failed_error || 'Fiber send_payment failed',
+      };
+    }
     const explorerUrl = (await getActiveChannelExplorerUrl()) || `${getExplorerBase()}/`;
     return {
       ok: true,

@@ -27,6 +27,8 @@ export interface PlayerState {
   alive: boolean;
   skinIndex?: number;
   stance?: 'stand' | 'crouch' | 'sprint' | 'reload';
+  stakeRemaining?: number;
+  knockedOut?: boolean;
 }
 
 export interface KillFeedEvent {
@@ -70,6 +72,65 @@ export interface BountyStreamItem {
   timestamp: number;
 }
 
+export interface WalletState {
+  walletId: string;
+  balanceCkb: number;
+  depositedCkb: number;
+  wonCkb: number;
+  cashedOutCkb: number;
+  hasCashedOut?: boolean;
+  depositAddress: string;
+  nodePubkey?: string;
+  fiberOnline: boolean;
+  faucetPoolCkb?: number;
+  botTreasuryCkb?: number;
+  faucetAddress?: string;
+  botTreasuryAddress?: string;
+}
+
+export interface WalletAirdropResponse {
+  ok: boolean;
+  creditedCkb?: number;
+  faucetPoolCkb?: number;
+  wallet?: WalletState;
+  error?: string;
+}
+
+export interface WalletDepositInvoice {
+  walletId: string;
+  amountCkb: number;
+  invoiceAddress: string;
+  paymentHash: string;
+}
+
+export interface WalletDepositStatus {
+  paid: boolean;
+  status: string;
+  amountCkb?: number;
+  wallet?: WalletState;
+  error?: string;
+}
+
+export interface WalletClaimTxResponse {
+  ok: boolean;
+  creditedCkb?: number;
+  txHash?: string;
+  explorerUrl?: string;
+  wallet?: WalletState;
+  error?: string;
+}
+
+export interface WalletCashoutResponse {
+  ok: boolean;
+  method?: 'fiber' | 'ckb_l1';
+  amountCkb?: number;
+  paymentHash?: string;
+  txHash?: string;
+  explorerUrl?: string;
+  wallet?: WalletState;
+  error?: string;
+}
+
 export interface HealthStatus {
   ok: boolean;
   stakeCkb: number;
@@ -81,13 +142,13 @@ export interface HealthStatus {
 }
 
 export type ClientMessage =
-  | { type: 'join'; name: string; mode: MatchMode; paymentHash?: string; payoutPubkey?: string }
+  | { type: 'join'; name: string; mode: MatchMode; walletId?: string; paymentHash?: string; payoutPubkey?: string }
   | { type: 'state'; position: Vec3; yaw: number; pitch: number; weapon: WeaponId }
   | { type: 'shoot'; origin: Vec3; direction: Vec3; weapon: WeaponId }
   | { type: 'respawn' };
 
 export type ServerMessage =
-  | { type: 'welcome'; playerId: string; matchId: string; mode: MatchMode }
+  | { type: 'welcome'; playerId: string; matchId: string; mode: MatchMode; walletBalanceCkb?: number }
   | { type: 'snapshot'; snapshot: MatchSnapshot }
   | { type: 'hit'; targetId: string; damage: number; headshot: boolean; killed: boolean; killerId: string }
   | { type: 'kill_feed'; event: KillFeedEvent }
@@ -96,6 +157,7 @@ export type ServerMessage =
       playerId: string;
       amountCkb: number;
       totalBountyCkb: number;
+      walletBalanceCkb?: number;
       paymentHash?: string;
       explorerUrl?: string;
       error?: string;
@@ -105,7 +167,9 @@ export type ServerMessage =
       type: 'match_end';
       winnerId: string;
       winnerName: string;
+      mode: MatchMode;
       payoutCkb: number;
+      walletBalanceCkb?: number;
       paymentHash?: string;
       explorerUrl?: string;
       leaderboard: PlayerState[];
