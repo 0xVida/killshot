@@ -34,7 +34,7 @@ export default function App() {
   const [skinIndex, setSkinIndex] = useState(0);
   const [weapon, setWeapon] = useState<WeaponId>('ar');
   const [name, setName] = useState('Ghost-01');
-  const [walletId] = useState(() => {
+  const [walletId, setWalletId] = useState(() => {
     const saved = localStorage.getItem('killshot_wallet_id');
     if (saved) return saved;
     const next = `w_${Math.random().toString(36).slice(2, 12)}`;
@@ -353,6 +353,11 @@ export default function App() {
           walletId={walletId}
           wallet={wallet}
           onWalletUpdate={setWallet}
+          onWalletRestore={(nextId, nextWallet) => {
+            localStorage.setItem('killshot_wallet_id', nextId);
+            setWalletId(nextId);
+            setWallet(nextWallet);
+          }}
           health={health}
           skinIndex={skinIndex}
           weapon={weapon}

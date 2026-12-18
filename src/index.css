@@ -2314,7 +2314,9 @@ body {
 }
 .ks-codm-brand .ks-brand-title {
   font-size: 38px;
-  line-height: 0.9;
+  line-height: 0.78;
+  margin: 0;
+  display: block;
   text-shadow: 0 3px 16px rgba(0, 0, 0, 0.85);
 }
 .ks-codm-brand .ks-brand-tag {
@@ -2556,6 +2558,30 @@ body {
 }
 .ks-wallet-pill:hover {
   background: rgba(248, 250, 252, 0.22);
+}
+.ks-codm-callsign--center {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  pointer-events: auto;
+  z-index: 2;
+}
+.ks-brand-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 3px;
+}
+.ks-brand-logo {
+  width: 28px;
+  height: 28px;
+  border-radius: 4px;
+  object-fit: cover;
+  transform: scale(1.04);
+  transform-origin: center;
+  mix-blend-mode: lighten;
+  display: block;
+  flex-shrink: 0;
 }
 .ks-codm-wallet-btn {
   display: inline-flex;
@@ -2965,6 +2991,10 @@ body {
   }
   .ks-codm-brand .ks-brand-title {
     font-size: 30px;
+  }
+  .ks-brand-logo {
+    width: 24px;
+    height: 24px;
   }
   .ks-codm-callsign {
     width: 152px;

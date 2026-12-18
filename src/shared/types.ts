@@ -74,6 +74,7 @@ export interface BountyStreamItem {
 
 export interface WalletState {
   walletId: string;
+  recoveryCode?: string;
   balanceCkb: number;
   depositedCkb: number;
   wonCkb: number;
@@ -92,6 +93,13 @@ export interface WalletAirdropResponse {
   ok: boolean;
   creditedCkb?: number;
   faucetPoolCkb?: number;
+  wallet?: WalletState;
+  error?: string;
+}
+
+export interface WalletRestoreResponse {
+  ok: boolean;
+  walletId?: string;
   wallet?: WalletState;
   error?: string;
 }

@@ -18,6 +18,7 @@ import {
   getPoolsSummary,
   getWalletOverview,
   requestUserAirdrop,
+  restoreWalletByCode,
 } from './wallet';
 import type { ClientMessage } from '../src/shared/types';
 
@@ -103,6 +104,15 @@ app.post('/api/wallet/airdrop', (req, res) => {
     res.status(result.ok ? 200 : 400).json(result);
   } catch (err) {
     res.status(500).json({ ok: false, error: errMsg(err, 'airdrop failed') });
+  }
+});
+
+app.post('/api/wallet/restore', async (req, res) => {
+  try {
+    const result = await restoreWalletByCode(String(req.body?.code || ''));
+    res.status(result.ok ? 200 : 400).json(result);
+  } catch (err) {
+    res.status(500).json({ ok: false, error: errMsg(err, 'restore failed') });
   }
 });
 

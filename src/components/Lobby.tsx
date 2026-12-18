@@ -6,6 +6,7 @@ import {
   createWalletDeposit,
   fetchWallet,
   requestWalletAirdrop,
+  restoreWalletByCode,
 } from '../services/api';
 import type {
   HealthStatus,
@@ -21,6 +22,7 @@ interface LobbyProps {
   walletId: string;
   wallet: WalletState | null;
   onWalletUpdate: (wallet: WalletState) => void;
+  onWalletRestore: (walletId: string, wallet: WalletState) => void;
   health: HealthStatus | null;
   skinIndex: number;
   weapon: WeaponId;
@@ -38,6 +40,7 @@ export function Lobby({
   walletId,
   wallet,
   onWalletUpdate,
+  onWalletRestore,
   health,
   skinIndex,
   weapon,
@@ -61,6 +64,9 @@ export function Lobby({
   const [cashoutAmt, setCashoutAmt] = useState('50');
   const [cashingOut, setCashingOut] = useState(false);
   const [claimingAirdrop, setClaimingAirdrop] = useState(false);
+  const [showRecovery, setShowRecovery] = useState(false);
+  const [restoreInput, setRestoreInput] = useState('');
+  const [restoring, setRestoring] = useState(false);
 
   const [walletMsg, setWalletMsg] = useState<{ ok: boolean; text: string; url?: string } | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
@@ -179,6 +185,24 @@ export function Lobby({
     );
   };
 
+  const handleRestore = () => {
+    if (!restoreInput.trim()) return;
+    void runWalletAction(
+      setRestoring,
+      async () => {
+        const res = await restoreWalletByCode(restoreInput.trim());
+        if (res.ok && res.walletId && res.wallet) {
+          onWalletRestore(res.walletId, res.wallet);
+          setRestoreInput('');
+          setWalletMsg({ ok: true, text: `Restored ${res.wallet.balanceCkb} CKB wallet` });
+        } else {
+          setWalletMsg({ ok: false, text: res.error || 'Invalid recovery code' });
+        }
+      },
+      'Restore failed',
+    );
+  };
+
   const handleDeploy = () => {
     if (selectedMode === 'free') {
       onJoinMatch('free');
@@ -202,22 +226,24 @@ export function Lobby({
   return (
     <div className="ks-lobby ks-lobby--codm">
       <header className="ks-codm-top">
-        <div className="ks-codm-brand-group">
-          <div className="ks-codm-brand">
-            <span className="ks-brand-tag">GHOST TOWN · SECTOR 04</span>
+        <div className="ks-codm-brand">
+          <span className="ks-brand-tag">GHOST TOWN · SECTOR 04</span>
+          <div className="ks-brand-title-row">
+            <img src="/icons/icon-192.png" alt="Killshot logo" className="ks-brand-logo" />
             <h1 className="ks-brand-title">KILLSHOT</h1>
           </div>
-          <div className="ks-codm-callsign">
-            <span className="ks-input-prefix">OP</span>
-            <input
-              className="ks-input"
-              value={name}
-              onChange={(e) => onNameChange(e.target.value)}
-              placeholder="Ghost-01"
-              maxLength={18}
-              aria-label="Operator callsign"
-            />
-          </div>
+        </div>
+
+        <div className="ks-codm-callsign ks-codm-callsign--center">
+          <span className="ks-input-prefix">OP</span>
+          <input
+            className="ks-input"
+            value={name}
+            onChange={(e) => onNameChange(e.target.value)}
+            placeholder="Ghost-01"
+            maxLength={18}
+            aria-label="Operator callsign"
+          />
         </div>
 
         <button
@@ -557,6 +583,53 @@ export function Lobby({
                 </button>
               </div>
             )}
+
+            <div className="ks-wallet-l1">
+              <button
+                type="button"
+                className="ks-wallet-subtab"
+                onClick={() => setShowRecovery((v) => !v)}
+              >
+                {showRecovery ? 'HIDE RECOVERY CODE' : 'BACKUP / RESTORE ACCOUNT'}
+              </button>
+              {showRecovery && (
+                <div className="ks-wallet-section">
+                  {wallet?.recoveryCode && (
+                    <>
+                      <div className="ks-wallet-l1-head">
+                        <span>YOUR RECOVERY CODE</span>
+                        <span className={copiedKey === 'rec' ? 'ks-net-pos' : ''}>
+                          {copiedKey === 'rec' ? 'COPIED' : 'CLICK TO COPY'}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        className="ks-wallet-addr ks-wallet-addr--btn"
+                        onClick={() => copyText('rec', wallet.recoveryCode!)}
+                      >
+                        {wallet.recoveryCode}
+                      </button>
+                    </>
+                  )}
+                  <div className="ks-wallet-claim-row">
+                    <input
+                      className="ks-wallet-field"
+                      value={restoreInput}
+                      onChange={(e) => setRestoreInput(e.target.value)}
+                      placeholder="Paste recovery code (ks_...)"
+                    />
+                    <button
+                      type="button"
+                      className="ks-wallet-max-btn"
+                      disabled={restoring || !restoreInput.trim()}
+                      onClick={handleRestore}
+                    >
+                      {restoring ? '...' : 'LOAD'}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
           </aside>
         </div>
       )}

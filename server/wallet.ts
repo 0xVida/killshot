@@ -486,12 +486,40 @@ async function getServerDepositInfo(): Promise<{
   };
 }
 
+function recoverySig(walletId: string): string {
+  const seed = process.env.DEPOSIT_MASTER_SEED || poolKeys.deposit_master_seed || 'killshot_default_seed';
+  return crypto.createHmac('sha256', seed).update(`recovery:${walletId}`).digest('hex').slice(0, 16);
+}
+
+export function getRecoveryCode(walletId: string): string {
+  const id = normalizeWalletId(walletId);
+  return `ks_${id}_${recoverySig(id)}`;
+}
+
+export async function restoreWalletByCode(codeRaw: string) {
+  const match = codeRaw.trim().match(/^ks_([a-zA-Z0-9_-]+)_([0-9a-f]{16})$/);
+  if (!match) return { ok: false, error: 'invalid recovery code' };
+  const [, rawId, sig] = match;
+  const id = normalizeWalletId(rawId);
+  const expected = Buffer.from(recoverySig(id), 'hex');
+  const provided = Buffer.from(sig, 'hex');
+  if (expected.length !== provided.length || !crypto.timingSafeEqual(expected, provided)) {
+    return { ok: false, error: 'invalid recovery code' };
+  }
+  return {
+    ok: true,
+    walletId: id,
+    wallet: await getWalletOverview(id),
+  };
+}
+
 export async function getWalletOverview(walletId: string) {
   const wallet = getWalletRecord(walletId);
   const info = await getServerDepositInfo();
   const userDeposit = deriveUserDepositWallet(wallet.walletId);
   return {
     ...wallet,
+    recoveryCode: getRecoveryCode(wallet.walletId),
     hasCashedOut: Boolean(wallet.hasCashedOut),
     depositAddress: userDeposit.address,
     nodePubkey: info.nodePubkey,

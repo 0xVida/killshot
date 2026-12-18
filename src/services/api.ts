@@ -5,6 +5,7 @@ import type {
   WalletClaimTxResponse,
   WalletDepositInvoice,
   WalletDepositStatus,
+  WalletRestoreResponse,
   WalletState,
 } from '../shared/types';
 
@@ -63,3 +64,6 @@ export const cashOutWalletApi = (walletId: string, destination: string, amountCk
 
 export const requestWalletAirdrop = (walletId: string) =>
   requestJson<WalletAirdropResponse>('/api/wallet/airdrop', { body: { walletId }, timeoutMs: 5000 });
+
+export const restoreWalletByCode = (code: string) =>
+  requestJson<WalletRestoreResponse>('/api/wallet/restore', { body: { code }, timeoutMs: 5000 });
