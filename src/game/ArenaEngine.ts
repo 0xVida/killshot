@@ -412,7 +412,7 @@ export class ArenaEngine {
       this.fpMixamoGun !== null
     ) {
       this.assetsReady = true;
-      // Freeze static world matrices so Babylon skips per-frame matrix & bounding checks on static geometry
+      // freeze static world matrices so babylon skips per frame matrix checks
       for (const m of this.scene.meshes) {
         if (
           m.parent === this.camera ||
@@ -445,7 +445,7 @@ export class ArenaEngine {
         if (this.disposed) return;
         this.assets = loaded;
 
-        // Upgrade 1st-person viewmodel to real Mixamo soldier arms + gloved hands holding the GLB weapon
+        // swap viewmodel to mixamo soldier arms + glb gun
         this.arModel.setEnabled(false);
         this.sniperModel.setEnabled(false);
         this.fpArms.setEnabled(false);
@@ -453,7 +453,7 @@ export class ArenaEngine {
         const fpOp = instantiateOperator(loaded, true, 'fp_local');
         fpOp.root.parent = this.camera;
         fpOp.root.position.set(0.010, -1.635, 0.32);
-        fpOp.root.rotation.y = Math.PI; // Face forward (-Z) in RH camera
+        fpOp.root.rotation.y = Math.PI; // face -Z in RH cam
 
         const vmLight = new PointLight('fp_vm_light', new Vector3(0.24, 0.34, -0.12), this.scene);
         vmLight.parent = this.camera;
@@ -534,7 +534,7 @@ export class ArenaEngine {
         const idleAnim = this.fpMixamoAnims['Rifle_Aiming_Idle'];
         if (idleAnim) {
           idleAnim.start(true);
-          idleAnim.speedRatio = 0; // Hold steady idle pose so left arm never bobs into the handguard
+          idleAnim.speedRatio = 0; // keep idle still so left arm stays off handguard
         }
 
         for (const [id, avatar] of this.remoteAvatars.entries()) {
@@ -557,7 +557,7 @@ export class ArenaEngine {
         if (this.introMode === 'lobby') {
           this.setLobbySceneCulling(true);
         }
-        // Pre-tick animations and render 1 frame while loading overlay is still up so zero T-pose ever shows
+        // pre tick anims + 1 frame so lobby doesnt flash t-pose on load
         this.scene.render();
         this.markPhaseReady();
       })
@@ -624,7 +624,7 @@ export class ArenaEngine {
 
     const group = new TransformNode('lobby_stage', this.scene);
 
-    // Hero operator staged center-right on Main Avenue
+    // hero operator on main ave
     const hero = instantiateOperator(this.assets, false, 'lobby_hero', this.lobbySkinIndex);
     this.lobbyAnimations.push(...Object.values(hero.animations));
     hero.root.parent = group;
@@ -651,7 +651,7 @@ export class ArenaEngine {
       }
     }
 
-    // Warm amber rim light behind the lobby hero operator
+    // warm rim light behind hero
     const rim = new PointLight('lobby_rim_light', new Vector3(-0.35, 2.05, -19.1), this.scene);
     rim.parent = group;
     rim.intensity = 1.85;
@@ -661,7 +661,7 @@ export class ArenaEngine {
     rim.includedOnlyMeshes = hero.root.getChildMeshes();
     this.lobbyRimLight = rim;
 
-    // Background patrol 1: crouching/aiming further down Main Avenue
+    // bg patrol 1 down main ave
     const patrol1Skin = (this.lobbySkinIndex + 1) % 4;
     const patrol1 = instantiateOperator(this.assets, false, 'lobby_patrol_1', patrol1Skin);
     this.lobbyAnimations.push(...Object.values(patrol1.animations));
@@ -686,7 +686,7 @@ export class ArenaEngine {
       p1Idle.goToFrame(p1Idle.from);
     }
 
-    // Background patrol 2: running/patrolling back and forth down Main Avenue
+    // bg patrol 2 moving down street
     const patrol2Skin = (this.lobbySkinIndex + 2) % 4;
     const patrol2 = instantiateOperator(this.assets, false, 'lobby_patrol_2', patrol2Skin);
     this.lobbyAnimations.push(...Object.values(patrol2.animations));
@@ -827,7 +827,7 @@ export class ArenaEngine {
     const sens = (this.ads ? (this.weapon === 'sniper' ? 0.0034 : 0.006) : 0.009) * accel;
     this.targetYaw -= dx * sens;
     this.targetPitch = Math.max(-Math.PI / 2.1, Math.min(Math.PI / 2.1, this.targetPitch - dy * sens));
-    // Apply directly to yaw/pitch on touch so there is zero exponential lag
+    // direct yaw/pitch on touch  no lag
     this.yaw = this.targetYaw;
     this.pitch = this.targetPitch;
   }
@@ -949,7 +949,7 @@ export class ArenaEngine {
     if (!shooterId || this.introMode !== null || this.matchEnded) return;
     const now = performance.now();
 
-    // play directional 3d gunshot sound for bots/opponents
+    // 3d gunshot audio for bots
     soundFX.playSpatialShot(weapon, origin, this.position, this.yaw);
 
     if (!this.sharedSparkMat) {
@@ -972,7 +972,7 @@ export class ArenaEngine {
       this.tracers.push({ mesh: flash, expiresAt: now + 38 });
     }
 
-    // brief near-miss tracer only when an enemy shoots toward you and misses (0.65m..4.8m from camera)
+    // short near-miss streak if enemy misses close to cam
     const startVec = new Vector3(origin.x, origin.y - 0.08, origin.z);
     const endVec = new Vector3(end.x, end.y, end.z);
     const seg = endVec.subtract(startVec);
@@ -1668,7 +1668,7 @@ export class ArenaEngine {
         land.material = woodMat;
       }
 
-      // 12-step stairs with dark risers, oak treads and 2nd floor guardrail
+      // 12-step stairs  oak treads + 2nd floor rail
       const riserMat = new PBRMaterial(`dt_riser_${b.cx}_${b.cz}`, this.scene);
       riserMat.albedoColor = Color3.FromHexString('#59412e');
       riserMat.roughness = 0.85;
@@ -1711,7 +1711,7 @@ export class ArenaEngine {
         minX: railX - 0.06, maxX: railX + 0.06, minY: 3.6, maxY: 4.55, minZ: b.cz - 3.0, maxZ: b.cz + 2.4,
       });
 
-      // Soft indoor lights on ground and 2nd floor (skip on mobile to keep PBR shader light count fast)
+      // indoor point lights (skip on mobile for shader perf)
       if (!this.isMobile) {
         for (const ly of [3.1, 6.5]) {
           const pt = new PointLight(`dt_light_${b.cx}_${b.cz}_${ly}`, new Vector3(b.cx, ly, b.cz), this.scene);
@@ -1758,7 +1758,7 @@ export class ArenaEngine {
       }
     }
 
-    // Painted indoor drywall lining inside the brick house (dt-nw at x=-18, z=-16) so brick stays exterior-only
+    // interior drywall for brick house so brick stays outside only
     const drywallMat = new PBRMaterial('dtDrywallMat', this.scene);
     drywallMat.albedoColor = Color3.FromHexString('#cfc7ba');
     drywallMat.roughness = 0.94;
@@ -1805,7 +1805,7 @@ export class ArenaEngine {
       wh.material = trimMat;
     }
 
-    // Architectural details for the 1-story gable house: timber corner posts, shutters, porch awning, chimney & warm lights
+    // 1 story gable house trims, shutters, porch + chimney
     const gabTimberMat = new PBRMaterial('dtGabTimberMat', this.scene);
     gabTimberMat.albedoColor = Color3.FromHexString('#5c3e26');
     gabTimberMat.roughness = 0.88;

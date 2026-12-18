@@ -180,7 +180,7 @@ export function instantiateOperator(
       return nodeMap.get(oldTarget.name) ?? oldTarget;
     });
 
-    // Convert root-motion clips to In-Place by locking horizontal X/Z on Hips position keys
+    // lock hips x/z so root-motion clips play in place
     for (const ta of cloned.targetedAnimations) {
       const targetName = (ta.target as TransformNode | undefined)?.name ?? '';
       if (targetName.endsWith('mixamorig:Hips') && ta.animation.targetProperty === 'position') {
