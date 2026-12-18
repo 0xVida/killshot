@@ -276,9 +276,9 @@ export class ArenaEngine {
       (/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) ||
         window.matchMedia?.('(pointer: coarse)').matches);
 
-    this.engine = new Engine(this.canvas, !this.isMobile, { preserveDrawingBuffer: false, stencil: false });
+    this.engine = new Engine(this.canvas, true, { preserveDrawingBuffer: false, stencil: false });
     if (this.isMobile) {
-      this.dynScale = 0.8;
+      this.dynScale = 1.0;
       this.applyRenderScale();
     }
     this.scene = new Scene(this.engine);
@@ -3542,8 +3542,9 @@ export class ArenaEngine {
 
   private applyRenderScale() {
     const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
-    const effective = Math.max(1.0, dpr / this.dynScale);
-    this.engine.setHardwareScalingLevel(this.isMobile ? Math.min(2.2, effective) : Math.min(1.6, effective));
+    const maxDpr = this.isMobile ? 1.5 : 1.75;
+    const targetRatio = Math.max(1.0, Math.min(dpr, maxDpr) * this.dynScale);
+    this.engine.setHardwareScalingLevel(1 / targetRatio);
   }
 
   private sampleDynRes(frameMs: number, now: number) {
@@ -3565,14 +3566,14 @@ export class ArenaEngine {
     this.goodFrameStreak = frameMs <= 18.5 ? this.goodFrameStreak + 1 : 0;
     if (now - this.lastDynChangeAt < 2000) return;
 
-    if (this.frameRingCount === 30 && this.frameRingSum / 30 > 22 && this.dynScale > 0.6) {
-      this.dynScale = Math.max(0.6, Math.round((this.dynScale - 0.1) * 10) / 10);
+    if (this.frameRingCount === 30 && this.frameRingSum / 30 > 26 && this.dynScale > 0.7) {
+      this.dynScale = Math.max(0.7, Math.round((this.dynScale - 0.1) * 10) / 10);
       this.applyRenderScale();
       this.lastDynChangeAt = now;
       this.frameRingCount = 0;
       this.frameRingSum = 0;
       this.goodFrameStreak = 0;
-    } else if (this.goodFrameStreak >= 120 && this.dynScale < 0.95) {
+    } else if (this.goodFrameStreak >= 120 && this.dynScale < 1.0) {
       this.dynScale = Math.min(0.95, Math.round((this.dynScale + 0.1) * 10) / 10);
       this.applyRenderScale();
       this.lastDynChangeAt = now;
