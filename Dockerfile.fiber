@@ -1,0 +1,33 @@
+FROM node:22-bookworm-slim
+
+ARG FNN_VERSION=0.10.1
+WORKDIR /app
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    curl ca-certificates tar gzip \
+  && rm -rf /var/lib/apt/lists/*
+
+RUN mkdir -p /opt/fiber \
+  && curl -sSfL "https://github.com/nervosnetwork/fiber/releases/download/v${FNN_VERSION}/fnn_v${FNN_VERSION}-x86_64-linux-portable.tar.gz" \
+    -o /tmp/fnn.tar.gz \
+  && tar -xzf /tmp/fnn.tar.gz -C /opt/fiber \
+  && rm -f /tmp/fnn.tar.gz \
+  && chmod +x /opt/fiber/fnn /opt/fiber/fnn-cli
+
+COPY package*.json ./
+RUN npm ci
+
+COPY tsconfig.json ./
+COPY server ./server
+COPY src/shared ./src/shared
+COPY scripts ./scripts
+RUN chmod +x /app/scripts/start-fiber-server.sh
+
+ENV NODE_ENV=production
+ENV PORT=8080
+ENV FIBER_DATA_DIR=/data/fiber
+ENV FIBER_RPC_URL=http://127.0.0.1:8227
+
+EXPOSE 8080 8228
+
+CMD ["/app/scripts/start-fiber-server.sh"]

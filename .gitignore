@@ -7,3 +7,6 @@ dist/
 *.log
 .vercel/
 coverage/
+*.MP4
+*.mp4
+intro/
