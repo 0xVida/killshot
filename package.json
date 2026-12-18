@@ -14,6 +14,7 @@
   "dependencies": {
     "@babylonjs/core": "^9.38.1",
     "@babylonjs/loaders": "^9.38.1",
+    "@ckb-ccc/core": "^1.25.0",
     "cors": "^2.8.5",
     "express": "^4.21.2",
     "react": "^18.3.1",

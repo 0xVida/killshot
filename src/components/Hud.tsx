@@ -286,7 +286,7 @@ export function Hud({
       {me && !me.alive && !matchResult && (
         <div className="eliminated-overlay">
           <div className="ks-elim-banner">
-            <div className="ks-elim-tag">{me.knockedOut ? 'KNOCKED OUT · 0 CKB STAKE LEFT' : 'KIA · ELIMINATED'}</div>
+            <div className="ks-elim-tag">{me.knockedOut ? 'KNOCKED OUT · 0 CKB STAKE LEFT' : 'ELIMINATED'}</div>
             {lastDeath && (
               <div className="ks-elim-by">
                 BY <strong>{lastDeath.killerName}</strong> · [{WEAPONS[lastDeath.weapon].name}
@@ -426,9 +426,9 @@ export function Hud({
                   <tr>
                     <th>#</th>
                     <th>OPERATOR</th>
-                    <th>K</th>
-                    <th>D</th>
-                    <th>NET</th>
+                    <th>KILLS</th>
+                    <th>DEATHS</th>
+                    {matchResult.mode === 'staked' && <th>NET</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -442,9 +442,12 @@ export function Hud({
                         <td>{p.name}</td>
                         <td>{p.kills}</td>
                         <td>{p.deaths}</td>
-                        <td className={net > 0 ? 'ks-net-pos' : net < 0 ? 'ks-net-neg' : ''}>
-                          {isStaked ? `${net > 0 ? '+' : ''}${net} CKB` : `${p.kills}K`}
-                        </td>
+                        {isStaked && (
+                          <td className={net > 0 ? 'ks-net-pos' : net < 0 ? 'ks-net-neg' : ''}>
+                            {net > 0 ? '+' : ''}
+                            {net} CKB
+                          </td>
+                        )}
                       </tr>
                     );
                   })}

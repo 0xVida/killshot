@@ -1,11 +1,8 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
+import { ccc } from '@ckb-ccc/core';
 import { callFiberRpc, checkFiberNodeStatus, getActiveChannelExplorerUrl, sendCkbPayout } from './fiber';
-
-const execFileAsync = promisify(execFile);
 
 const DATA_DIR = path.resolve(process.env.FIBER_DATA_DIR || path.join(process.cwd(), '.data'));
 const WALLET_FILE = path.join(DATA_DIR, 'wallets.json');
@@ -79,17 +76,18 @@ function ckbBlake160(data: Buffer): Buffer {
   return out.subarray(0, 20);
 }
 
-export interface WalletRecord {
+interface WalletRecord {
   walletId: string;
   balanceCkb: number;
   depositedCkb: number;
+  creditedL1Ckb?: number;
   wonCkb: number;
   cashedOutCkb: number;
   hasCashedOut?: boolean;
   updatedAt: number;
 }
 
-export interface LedgerTransfer {
+interface LedgerTransfer {
   id: string;
   from: string;
   to: string;
@@ -265,7 +263,7 @@ function loadOrCreateKeys(): KeysStore {
 
 const poolKeys = loadOrCreateKeys();
 
-export function deriveUserDepositWallet(walletId: string): PoolKeyPair {
+function deriveUserDepositWallet(walletId: string): PoolKeyPair {
   const id = normalizeWalletId(walletId);
   const isMainnet = (process.env.FIBER_CURRENCY || 'Fibt') === 'Fibb';
   const seed = process.env.DEPOSIT_MASTER_SEED || poolKeys.deposit_master_seed || 'killshot_default_seed';
@@ -460,7 +458,7 @@ export function requestUserAirdrop(walletId: string, targetCkb = 50) {
 let cachedFundingLock: LockScript | null = null;
 let cachedDepositAddress = process.env.CKB_DEPOSIT_ADDRESS || '';
 
-export async function getServerDepositInfo(): Promise<{
+async function getServerDepositInfo(): Promise<{
   depositAddress: string;
   fundingLock: LockScript | null;
   nodePubkey?: string;
@@ -617,6 +615,59 @@ export async function checkFiberDeposit(paymentHash: string) {
   }
 }
 
+async function callCkbRpc(method: string, params: unknown[]) {
+  const resp = await fetch(CKB_RPC_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: Date.now(), method, params }),
+    signal: AbortSignal.timeout(8000),
+  });
+  const data = (await resp.json()) as any;
+  if (data.error) throw new Error(data.error.message || 'CKB RPC error');
+  return data.result;
+}
+
+export async function checkL1DepositBalance(walletId: string) {
+  const id = normalizeWalletId(walletId);
+  if (inFlightTxClaims.has(`addr:${id}`)) {
+    return { ok: false, error: 'already checking your deposit address' };
+  }
+  const userDeposit = deriveUserDepositWallet(id);
+  const wallet = getWalletRecord(id);
+  inFlightTxClaims.add(`addr:${id}`);
+  try {
+    const result = await callCkbRpc('get_cells_capacity', [{ script: userDeposit.lockScript, script_type: 'lock' }]);
+    const rawCap = result?.capacity;
+    if (!rawCap) {
+      return { ok: false, error: 'no deposit found yet, wait for confirmation and retry' };
+    }
+    const onChainCkb = Number((BigInt(rawCap) * 100n) / 100_000_000n) / 100;
+    const alreadyCredited = wallet.creditedL1Ckb || 0;
+    const delta = roundCkb(onChainCkb - alreadyCredited);
+    if (delta <= 0) {
+      return {
+        ok: false,
+        onChainCkb,
+        error: onChainCkb > 0 ? `no new deposit (${onChainCkb} CKB already credited)` : 'no deposit found yet',
+        wallet,
+      };
+    }
+    wallet.creditedL1Ckb = onChainCkb;
+    const updated = creditWallet(id, delta, 'deposit', 'l1_auto_deposit');
+    return {
+      ok: true,
+      creditedCkb: delta,
+      onChainCkb,
+      wallet: updated,
+      explorerUrl: `${getExplorerBase()}/address/${userDeposit.address}`,
+    };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'CKB RPC error' };
+  } finally {
+    inFlightTxClaims.delete(`addr:${id}`);
+  }
+}
+
 export async function verifyL1TxDeposit(walletId: string, txHashInput: string) {
   const id = normalizeWalletId(walletId);
   const txHash = txHashInput.trim().toLowerCase();
@@ -671,6 +722,8 @@ export async function verifyL1TxDeposit(walletId: string, txHashInput: string) {
     }
 
     store.claimedTxHashes.push(txHash);
+    const w = getWalletRecord(id);
+    w.creditedL1Ckb = roundCkb((w.creditedL1Ckb || 0) + creditedCkb);
     const wallet = creditWallet(id, creditedCkb, 'deposit', 'l1_deposit');
     saveStore();
 
@@ -715,15 +768,17 @@ export async function cashOutWallet(walletId: string, destinationRaw: string, am
   const isFiberPubkey = /^(02|03)[0-9a-fA-F]{64}$/.test(destination);
   const isCkbAddress = /^(ckt1|ckb1)/i.test(destination);
 
+  const refund = (error: string) => {
+    const refunded = creditWallet(id, amountCkb, 'refund', 'cashout_refund');
+    refunded.hasCashedOut = prevHasCashedOut;
+    saveStore();
+    return { ok: false, error, wallet: refunded };
+  };
+
   try {
     if (isFiberInvoice || isFiberPubkey) {
       const payout = await sendCkbPayout(destination, amountCkb);
-      if (!payout.ok) {
-        const refunded = creditWallet(id, amountCkb, 'refund', 'cashout_refund');
-        refunded.hasCashedOut = prevHasCashedOut;
-        saveStore();
-        return { ok: false, error: payout.error || 'Fiber payout failed', wallet: refunded };
-      }
+      if (!payout.ok) return refund(payout.error || 'Fiber payout failed');
       const wallet = getWalletRecord(id);
       wallet.cashedOutCkb = roundCkb(wallet.cashedOutCkb + amountCkb);
       wallet.updatedAt = Date.now();
@@ -739,30 +794,24 @@ export async function cashOutWallet(walletId: string, destinationRaw: string, am
     }
 
     if (isCkbAddress) {
-      const fromAddr = process.env.CKB_DEPOSIT_ADDRESS || cachedDepositAddress;
-      const ckbCliBin = process.env.CKB_CLI_PATH || 'ckb-cli';
-      if (!fromAddr) {
-        const refunded = creditWallet(id, amountCkb, 'refund', 'cashout_refund');
-        refunded.hasCashedOut = prevHasCashedOut;
-        saveStore();
-        return { ok: false, error: 'server L1 address unavailable', wallet: refunded };
+      if (amountCkb < 61) {
+        return refund('CKB L1 minimum withdrawal is 61 CKB (use a Fiber invoice for smaller amounts)');
       }
+      const privKey = process.env.L1_PAYOUT_PRIVATE_KEY || poolKeys.user_faucet.privateKeyHex;
+      if (!privKey) return refund('L1 payout key not configured');
       try {
-        const { stdout } = await execFileAsync(ckbCliBin, [
-          '--url',
-          CKB_RPC_URL,
-          'wallet',
-          'transfer',
-          '--from-account',
-          fromAddr,
-          '--to-address',
-          destination,
-          '--capacity',
-          String(Math.floor(amountCkb)),
-          '--skip-check-to-address',
-        ]);
-        const txMatch = stdout.match(/0x[0-9a-fA-F]{64}/);
-        const txHash = txMatch?.[0];
+        const isMainnet = (process.env.FIBER_CURRENCY || 'Fibt') === 'Fibb';
+        const client = isMainnet
+          ? new ccc.ClientPublicMainnet()
+          : new ccc.ClientPublicTestnet({ url: CKB_RPC_URL });
+        const signer = new ccc.SignerCkbPrivateKey(client, privKey);
+        const { script: toLock } = await ccc.Address.fromString(destination, client);
+        const tx = ccc.Transaction.from({
+          outputs: [{ lock: toLock, capacity: ccc.fixedPointFrom(String(amountCkb)) }],
+        });
+        await tx.completeInputsByCapacity(signer);
+        await tx.completeFeeBy(signer, 1000);
+        const txHash = await signer.sendTransaction(tx);
         const wallet = getWalletRecord(id);
         wallet.cashedOutCkb = roundCkb(wallet.cashedOutCkb + amountCkb);
         wallet.updatedAt = Date.now();
@@ -772,29 +821,15 @@ export async function cashOutWallet(walletId: string, destinationRaw: string, am
           method: 'ckb_l1',
           amountCkb,
           txHash,
-          explorerUrl: txHash ? `${getExplorerBase()}/transaction/${txHash}` : undefined,
+          explorerUrl: `${getExplorerBase()}/transaction/${txHash}`,
           wallet,
         };
-      } catch {
-        const refunded = creditWallet(id, amountCkb, 'refund', 'cashout_refund');
-        refunded.hasCashedOut = prevHasCashedOut;
-        saveStore();
-        return {
-          ok: false,
-          error: 'L1 CKB cashout is unavailable on this host — paste a Fiber invoice or Fiber pubkey for instant cashout',
-          wallet: refunded,
-        };
+      } catch (err) {
+        return refund(err instanceof Error ? err.message : 'CKB L1 withdrawal failed');
       }
     }
 
-    const refunded = creditWallet(id, amountCkb, 'refund', 'cashout_refund');
-    refunded.hasCashedOut = prevHasCashedOut;
-    saveStore();
-    return {
-      ok: false,
-      error: 'unrecognized destination (use a fibt... invoice, 02/03... Fiber pubkey, or ckt1... CKB address)',
-      wallet: refunded,
-    };
+    return refund('unrecognized destination (use a fibt... invoice, 02/03... pubkey, or ckt1... address)');
   } finally {
     inFlightCashouts.delete(id);
   }

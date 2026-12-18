@@ -19,9 +19,9 @@ const MATCH_DURATION_SEC = 180;
 const STAKE_CKB = Number(process.env.MATCH_STAKE_CKB || 50);
 const KILL_BOUNTY_CKB = Number(process.env.KILL_BOUNTY_CKB || 5);
 const TARGET_BOT_COUNT = 4;
+const RECONNECT_GRACE_MS = 60_000;
 
 type BotPersonality = 'rusher' | 'flanker' | 'cover' | 'marksman';
-type BotState = 'patrol' | 'seek' | 'engage' | 'cover';
 
 const BOT_WAYPOINTS: Vec3[] = [
   { x: 0, y: 0, z: -26 },
@@ -44,13 +44,11 @@ const BOT_WAYPOINTS: Vec3[] = [
 
 interface InternalPlayer extends PlayerState {
   ws?: WebSocket;
-  payoutPubkey?: string;
   lastShotAt: number;
   respawnAt: number;
   botTargetYaw: number;
   botNextTurnAt: number;
   botPersonality?: BotPersonality;
-  botState?: BotState;
   botWaypoint?: Vec3;
   botBurstCount?: number;
   botPauseUntil?: number;
@@ -64,6 +62,7 @@ interface InternalPlayer extends PlayerState {
   lastDamageAt?: number;
   lastRegenAt?: number;
   walletId?: string;
+  disconnectedAt?: number;
 }
 
 export class ArenaRoom {
@@ -87,24 +86,53 @@ export class ArenaRoom {
     if (this.secondInterval) clearInterval(this.secondInterval);
   }
 
-  public addClient(ws: WebSocket, name: string, mode: MatchMode, payoutPubkey?: string, walletId?: string): string {
+  public refundAllStakes() {
+    if (this.mode !== 'staked') return;
+    for (const p of this.players.values()) {
+      if ((p.stakeRemaining || 0) > 0 && p.walletId) {
+        creditWallet(p.walletId, p.stakeRemaining!, 'refund', 'server_shutdown_refund', this.matchId);
+        p.stakeRemaining = 0;
+      }
+    }
+    this.potCkb = 0;
+    this.mode = 'free';
+  }
+
+  public addClient(ws: WebSocket, name: string, mode: MatchMode, walletId?: string): string {
+    const cleanWalletId = walletId?.trim() || undefined;
+    if (cleanWalletId) {
+      const existing = Array.from(this.players.values()).find(
+        (p) => !p.isBot && p.walletId === cleanWalletId && p.disconnectedAt,
+      );
+      if (existing) {
+        existing.ws = ws;
+        existing.disconnectedAt = undefined;
+        if (typeof name === 'string' && name.trim()) {
+          existing.name = name.trim().slice(0, 18);
+        }
+        const walletBalanceCkb = getWalletRecord(cleanWalletId).balanceCkb;
+        this.send(ws, {
+          type: 'welcome',
+          playerId: existing.id,
+          matchId: this.matchId,
+          mode: this.mode,
+          rejoined: true,
+          walletBalanceCkb,
+        });
+        this.broadcastSnapshot();
+        return existing.id;
+      }
+    }
+
     const id = `p_${crypto.randomUUID().slice(0, 6)}`;
     const spawn = this.pickSpawn(id);
-    let effectiveMode: MatchMode = mode;
+    let effectiveMode: MatchMode = 'free';
     let stakeRemaining = 0;
-    if (mode === 'staked') {
-      if (walletId) {
-        const debit = debitWallet(walletId, STAKE_CKB, 'match_entry', this.matchId);
-        if (debit.ok) {
-          this.mode = 'staked';
-          stakeRemaining = STAKE_CKB;
-          this.potCkb += STAKE_CKB;
-        } else {
-          effectiveMode = 'free';
-        }
-      } else {
-        effectiveMode = 'free';
-      }
+    if (mode === 'staked' && walletId && debitWallet(walletId, STAKE_CKB, 'match_entry', this.matchId).ok) {
+      this.mode = 'staked';
+      effectiveMode = 'staked';
+      stakeRemaining = STAKE_CKB;
+      this.potCkb += STAKE_CKB;
     }
 
     const safeName = typeof name === 'string' ? name.trim().slice(0, 18) : '';
@@ -126,7 +154,6 @@ export class ArenaRoom {
       stakeRemaining,
       knockedOut: false,
       ws,
-      payoutPubkey: payoutPubkey?.trim() || undefined,
       walletId: walletId?.trim() || undefined,
       lastShotAt: 0,
       respawnAt: 0,
@@ -145,16 +172,23 @@ export class ArenaRoom {
       type: 'welcome',
       playerId: id,
       matchId: this.matchId,
-      mode: effectiveMode === 'staked' ? 'staked' : 'free',
+      mode: effectiveMode,
       walletBalanceCkb,
     });
     this.broadcastSnapshot();
     return id;
   }
 
-  public removeClient(playerId: string) {
+  public removeClient(playerId: string, forceLeave = false) {
     const p = this.players.get(playerId);
-    if (p && this.mode === 'staked' && (p.stakeRemaining || 0) > 0 && p.walletId) {
+    if (!p) return;
+    if (!forceLeave && this.mode === 'staked' && !p.isBot && p.walletId && (p.stakeRemaining || 0) > 0) {
+      p.ws = undefined;
+      p.disconnectedAt = Date.now();
+      this.broadcastSnapshot();
+      return;
+    }
+    if (this.mode === 'staked' && (p.stakeRemaining || 0) > 0 && p.walletId) {
       creditWallet(p.walletId, p.stakeRemaining!, 'refund', 'match_leave_refund', this.matchId);
       this.potCkb = Math.max(0, this.potCkb - p.stakeRemaining!);
     }
@@ -193,6 +227,8 @@ export class ArenaRoom {
       if (!player.alive && !player.knockedOut && Date.now() >= player.respawnAt) {
         this.respawnPlayer(player);
       }
+    } else if (msg.type === 'leave') {
+      this.removeClient(playerId, true);
     }
   }
 
@@ -251,7 +287,6 @@ export class ArenaRoom {
         botTargetYaw: Math.random() * Math.PI * 2,
         botNextTurnAt: Date.now() + 1200,
         botPersonality: spec.personality,
-        botState: 'patrol',
         botWaypoint: BOT_WAYPOINTS[Math.floor(Math.random() * BOT_WAYPOINTS.length)],
         botBurstCount: 0,
         botPauseUntil: 0,
@@ -270,7 +305,7 @@ export class ArenaRoom {
 
   private tick() {
     const now = Date.now();
-    const alivePlayers = Array.from(this.players.values()).filter((p) => p.alive);
+    const alivePlayers = Array.from(this.players.values()).filter((p) => p.alive && !p.disconnectedAt);
 
     for (const p of this.players.values()) {
       if (!p.alive && !p.knockedOut && now >= p.respawnAt) {
@@ -317,7 +352,6 @@ export class ArenaRoom {
       let speed = 0.14;
 
       if (lowHp && (visibleTarget || recentlyHit)) {
-        p.botState = 'cover';
         p.stance = 'crouch';
         speed = 0.16;
         if (!p.botWaypoint || now > p.botNextTurnAt) {
@@ -327,7 +361,6 @@ export class ArenaRoom {
         moveAngle = Math.atan2(-(p.botWaypoint.x - p.position.x), -(p.botWaypoint.z - p.position.z));
         p.yaw = this.lerpAngle(p.yaw, moveAngle, 0.16);
       } else if (visibleTarget) {
-        p.botState = 'engage';
         p.stance =
           p.botReloadUntil && now < p.botReloadUntil
             ? 'reload'
@@ -400,11 +433,10 @@ export class ArenaRoom {
         }
       } else {
         p.botTargetId = undefined;
-        p.botState = nearestAny ? 'seek' : 'patrol';
         p.stance =
           p.botReloadUntil && now < p.botReloadUntil
             ? 'reload'
-            : personality === 'rusher' || p.botState === 'seek'
+            : personality === 'rusher' || nearestAny
               ? 'sprint'
               : 'stand';
         const wp = p.botWaypoint || BOT_WAYPOINTS[0];
@@ -463,6 +495,13 @@ export class ArenaRoom {
     this.timeRemainingSec -= 1;
     if (this.timeRemainingSec <= 0 && !this.endingMatch) {
       void this.endMatch();
+      return;
+    }
+    const now = Date.now();
+    for (const p of Array.from(this.players.values())) {
+      if (p.disconnectedAt && now - p.disconnectedAt >= RECONNECT_GRACE_MS) {
+        this.removeClient(p.id, true);
+      }
     }
   }
 
@@ -590,7 +629,7 @@ export class ArenaRoom {
     let headshot = false;
 
     for (const target of this.players.values()) {
-      if (target.id === shooter.id || !target.alive) continue;
+      if (target.id === shooter.id || !target.alive || target.disconnectedAt) continue;
       const result = this.intersectRayPlayer(origin, dir, target.position, hitDist);
       if (result && result.dist < hitDist) {
         hitDist = result.dist;
@@ -833,14 +872,13 @@ export class ArenaRoom {
     return Array.from(this.players.values()).map(
       ({
         ws: _ws,
-        payoutPubkey: _pk,
         walletId: _wi,
+        disconnectedAt: _da,
         lastShotAt: _l,
         respawnAt: _r,
         botTargetYaw: _y,
         botNextTurnAt: _n,
         botPersonality: _bp,
-        botState: _bs,
         botWaypoint: _bw,
         botBurstCount: _bb,
         botPauseUntil: _bpu,

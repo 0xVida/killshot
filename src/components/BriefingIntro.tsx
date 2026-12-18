@@ -178,11 +178,11 @@ export function BriefingIntro({
 
         <div className="ks-roster-col ks-roster-col--right">
           {rightRoster.map((slot) => (
-            <div key={slot.id} className={`ks-roster-chip ks-roster-chip--right ${slot.isLocal ? 'is-local' : ''}`}>
-              <span className="ks-roster-ready">{slot.isLocal ? '100%' : 'RDY'}</span>
+            <div key={slot.id} className="ks-roster-chip ks-roster-chip--right">
+              <span className="ks-roster-ready">RDY</span>
               <div className="ks-roster-meta">
                 <span className="ks-roster-name">{slot.name}</span>
-                <span className="ks-roster-role">{slot.isLocal ? 'OPERATOR' : slot.isBot ? 'HOSTILE' : 'RIVAL'}</span>
+                <span className="ks-roster-role">{slot.isBot ? 'HOSTILE' : 'RIVAL'}</span>
               </div>
               <div className="ks-roster-avatar" aria-hidden="true">
                 <svg viewBox="0 0 24 24" width="18" height="18">

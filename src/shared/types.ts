@@ -145,10 +145,11 @@ export type ClientMessage =
   | { type: 'join'; name: string; mode: MatchMode; walletId?: string; paymentHash?: string; payoutPubkey?: string }
   | { type: 'state'; position: Vec3; yaw: number; pitch: number; weapon: WeaponId }
   | { type: 'shoot'; origin: Vec3; direction: Vec3; weapon: WeaponId }
-  | { type: 'respawn' };
+  | { type: 'respawn' }
+  | { type: 'leave' };
 
 export type ServerMessage =
-  | { type: 'welcome'; playerId: string; matchId: string; mode: MatchMode; walletBalanceCkb?: number }
+  | { type: 'welcome'; playerId: string; matchId: string; mode: MatchMode; rejoined?: boolean; walletBalanceCkb?: number }
   | { type: 'snapshot'; snapshot: MatchSnapshot }
   | { type: 'hit'; targetId: string; damage: number; headshot: boolean; killed: boolean; killerId: string }
   | { type: 'kill_feed'; event: KillFeedEvent }

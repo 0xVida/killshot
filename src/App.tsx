@@ -36,6 +36,7 @@ export default function App() {
   const wsRef = useRef<WebSocket | null>(null);
   const playerIdRef = useRef<string | null>(null);
   const matchEndedRef = useRef(false);
+  const matchModeRef = useRef<MatchMode>('free');
   const weaponRef = useRef<WeaponId>('ar');
 
   const isAutoDeploy = window.location.search.includes('autodeploy');
@@ -188,6 +189,7 @@ export default function App() {
       }
       if (msg.type === 'welcome') {
         playerIdRef.current = msg.playerId;
+        matchModeRef.current = msg.mode;
         setMatchMode(msg.mode);
         if (typeof msg.walletBalanceCkb === 'number') {
           setWallet((prev) => (prev ? { ...prev, balanceCkb: msg.walletBalanceCkb! } : prev));
@@ -195,11 +197,13 @@ export default function App() {
           void fetchWallet(walletId).then(setWallet);
         }
       } else if (msg.type === 'snapshot') {
+        if (matchEndedRef.current) return;
         setSnapshot(msg.snapshot);
         const me = msg.snapshot.players.find((p) => p.id === playerIdRef.current);
         engineRef.current?.syncLocalPlayer(me);
         engineRef.current?.syncRemotePlayers(msg.snapshot.players, playerIdRef.current);
       } else if (msg.type === 'shot_fx') {
+        if (matchEndedRef.current) return;
         engineRef.current?.spawnShotEffects(
           msg.origin,
           msg.end,
@@ -215,7 +219,8 @@ export default function App() {
           setHitmarker(msg.headshot ? 'headshot' : 'normal');
           setTimeout(() => setHitmarker(null), 130);
           if (msg.killed) {
-            setKillBanner(msg.headshot ? 'HEADSHOT ELIMINATION +5 CKB' : 'ELIMINATED +5 CKB');
+            const suffix = matchModeRef.current === 'staked' ? ' +5 CKB' : '';
+            setKillBanner(msg.headshot ? `HEADSHOT ELIMINATION${suffix}` : `ELIMINATED${suffix}`);
             setTimeout(() => setKillBanner(null), 1400);
           }
         } else if (msg.targetId === playerIdRef.current) {
@@ -224,6 +229,7 @@ export default function App() {
           setTimeout(() => setDamageFlash(false), 180);
         }
       } else if (msg.type === 'kill_feed') {
+        if (matchEndedRef.current) return;
         setKillFeed((prev) => [msg.event, ...prev].slice(0, 5));
       } else if (msg.type === 'bounty_claimed') {
         if (typeof msg.walletBalanceCkb === 'number') {
@@ -239,6 +245,7 @@ export default function App() {
         };
         setBountyStream((prev) => [item, ...prev].slice(0, 4));
       } else if (msg.type === 'match_end') {
+        if (matchEndedRef.current) return;
         document.exitPointerLock?.();
         matchEndedRef.current = true;
         engineRef.current?.setMatchEnded(true);
@@ -282,7 +289,7 @@ export default function App() {
 
   const handleBriefingComplete = useCallback(
     (userGesture: boolean) => {
-      setScreen((prev) => (prev === 'playing' ? prev : 'playing'));
+      setScreen('playing');
       engineRef.current?.setIntroMode(null);
       if (userGesture) {
         if (isTouch) engineRef.current?.enableTouchPlay();
@@ -299,6 +306,10 @@ export default function App() {
   }, []);
 
   const handleReturnToLobby = useCallback(() => {
+    const ws = wsRef.current;
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ type: 'leave' }));
+    }
     matchEndedRef.current = false;
     engineRef.current?.setMatchEnded(false);
     setMatchResult(null);

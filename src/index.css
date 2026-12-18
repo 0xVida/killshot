@@ -2688,11 +2688,25 @@ body {
   color: #cbd5e1;
 }
 .ks-postmatch-board {
-  max-height: 170px;
+  width: 100%;
+  max-height: 190px;
   overflow-y: auto;
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 4px;
   background: rgba(8, 11, 15, 0.55);
+}
+.ks-postmatch-board .ks-board-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.ks-postmatch-board .ks-board-table th,
+.ks-postmatch-board .ks-board-table td {
+  padding: 8px 12px;
+  text-align: left;
+}
+.ks-postmatch-board .ks-board-table th:last-child,
+.ks-postmatch-board .ks-board-table td:last-child {
+  text-align: right;
 }
 .ks-net-pos {
   color: #34d399;
@@ -2826,6 +2840,21 @@ body {
   background: rgba(0, 0, 0, 0.35);
   padding: 4px 6px;
   border-radius: 3px;
+}
+.ks-wallet-addr--btn {
+  width: 100%;
+  text-align: left;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  cursor: pointer;
+  padding: 8px 10px;
+  font-size: 10px;
+  line-height: 1.45;
+  transition: border-color 120ms ease, background 120ms ease;
+}
+.ks-wallet-addr--btn:hover {
+  border-color: rgba(255, 255, 255, 0.4);
+  background: rgba(255, 255, 255, 0.06);
+  color: #ffffff;
 }
 .ks-wallet-claim-row {
   display: flex;

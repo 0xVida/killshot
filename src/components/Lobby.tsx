@@ -2,8 +2,9 @@ import { useEffect, useState } from 'react';
 import {
   cashOutWalletApi,
   checkWalletDeposit,
-  claimWalletL1Tx,
+  checkWalletL1Deposit,
   createWalletDeposit,
+  fetchWallet,
   requestWalletAirdrop,
 } from '../services/api';
 import type {
@@ -29,6 +30,8 @@ interface LobbyProps {
 
 const SKIN_SLOTS = [0, 1, 2, 3] as const;
 
+const CASHOUT_NOTE = 'Airdrops lock after your first cashout to protect the pool. Fund via Fiber or CKB to keep playing.';
+
 export function Lobby({
   name,
   onNameChange,
@@ -51,8 +54,8 @@ export function Lobby({
   const [depositStatus, setDepositStatus] = useState<string | null>(null);
   const [depositLoading, setDepositLoading] = useState(false);
 
-  const [txHash, setTxHash] = useState('');
   const [claimingTx, setClaimingTx] = useState(false);
+  const [reloadingAddr, setReloadingAddr] = useState(false);
 
   const [cashoutDest, setCashoutDest] = useState('');
   const [cashoutAmt, setCashoutAmt] = useState('50');
@@ -97,84 +100,83 @@ export function Lobby({
     setTimeout(() => setCopiedKey(null), 1500);
   };
 
-  const handleCreateDeposit = async () => {
-    setDepositLoading(true);
+  const runWalletAction = async (setBusy: (v: boolean) => void, fn: () => Promise<void>, fallbackErr: string) => {
+    setBusy(true);
     setWalletMsg(null);
     try {
-      const inv = await createWalletDeposit(walletId, depositAmt);
-      setDepositInvoice(inv);
-      setDepositStatus('Awaiting Fiber payment...');
+      await fn();
     } catch (err) {
-      setWalletMsg({ ok: false, text: err instanceof Error ? err.message : 'Invoice error' });
+      setWalletMsg({ ok: false, text: err instanceof Error ? err.message : fallbackErr });
     } finally {
-      setDepositLoading(false);
+      setBusy(false);
     }
   };
 
-  const handleClaimTx = async () => {
-    if (!txHash.trim()) return;
-    setClaimingTx(true);
-    setWalletMsg(null);
-    try {
-      const res = await claimWalletL1Tx(walletId, txHash.trim());
-      if (res.ok && res.wallet) {
-        onWalletUpdate(res.wallet);
-        setTxHash('');
-        setWalletMsg({
-          ok: true,
-          text: `Credited +${res.creditedCkb} CKB`,
-          url: res.explorerUrl,
-        });
-      } else {
-        setWalletMsg({ ok: false, text: res.error || 'Could not verify TX' });
-      }
-    } catch (err) {
-      setWalletMsg({ ok: false, text: err instanceof Error ? err.message : 'Could not verify TX' });
-    } finally {
-      setClaimingTx(false);
-    }
-  };
+  const handleCreateDeposit = () =>
+    void runWalletAction(
+      setDepositLoading,
+      async () => {
+        const inv = await createWalletDeposit(walletId, depositAmt);
+        setDepositInvoice(inv);
+        setDepositStatus('Awaiting Fiber payment...');
+      },
+      'Invoice error',
+    );
 
-  const handleAirdrop = async () => {
-    setClaimingAirdrop(true);
-    setWalletMsg(null);
-    try {
-      const res = await requestWalletAirdrop(walletId);
-      if (res.wallet) onWalletUpdate(res.wallet);
-      if (res.ok) {
-        setWalletMsg({ ok: true, text: `Airdropped +${res.creditedCkb} CKB (to ${stakeCkb} CKB)` });
-      } else {
-        setWalletMsg({ ok: false, text: res.error || 'Airdrop unavailable' });
-      }
-    } catch (err) {
-      setWalletMsg({ ok: false, text: err instanceof Error ? err.message : 'Airdrop failed' });
-    } finally {
-      setClaimingAirdrop(false);
-    }
-  };
+  const handleReloadAddress = () =>
+    void runWalletAction(
+      setReloadingAddr,
+      async () => {
+        const updated = await fetchWallet(walletId);
+        if (updated) onWalletUpdate(updated);
+        else setWalletMsg({ ok: false, text: 'Could not reach server, try again' });
+      },
+      'Could not reach server',
+    );
 
-  const handleCashOut = async () => {
+  const handleCheckL1Deposit = () =>
+    void runWalletAction(
+      setClaimingTx,
+      async () => {
+        const res = await checkWalletL1Deposit(walletId);
+        if (res.ok && res.wallet) {
+          onWalletUpdate(res.wallet);
+          setWalletMsg({ ok: true, text: `Credited +${res.creditedCkb} CKB`, url: res.explorerUrl });
+        } else {
+          setWalletMsg({ ok: false, text: res.error || 'No new deposit detected yet' });
+        }
+      },
+      'Could not check deposit',
+    );
+
+  const handleAirdrop = () =>
+    void runWalletAction(
+      setClaimingAirdrop,
+      async () => {
+        const res = await requestWalletAirdrop(walletId);
+        if (res.wallet) onWalletUpdate(res.wallet);
+        if (res.ok) setWalletMsg({ ok: true, text: `Airdropped +${res.creditedCkb} CKB` });
+        else setWalletMsg({ ok: false, text: res.error || 'Airdrop unavailable' });
+      },
+      'Airdrop failed',
+    );
+
+  const handleCashOut = () => {
     if (!canCashout) return;
-    setCashingOut(true);
-    setWalletMsg(null);
-    try {
-      const res = await cashOutWalletApi(walletId, cashoutDest, cashoutNum);
-      if (res.wallet) onWalletUpdate(res.wallet);
-      if (res.ok) {
-        setCashoutDest('');
-        setWalletMsg({
-          ok: true,
-          text: `Withdrew ${res.amountCkb} CKB`,
-          url: res.explorerUrl,
-        });
-      } else {
-        setWalletMsg({ ok: false, text: res.error || 'Cashout failed' });
-      }
-    } catch (err) {
-      setWalletMsg({ ok: false, text: err instanceof Error ? err.message : 'Cashout failed' });
-    } finally {
-      setCashingOut(false);
-    }
+    void runWalletAction(
+      setCashingOut,
+      async () => {
+        const res = await cashOutWalletApi(walletId, cashoutDest, cashoutNum);
+        if (res.wallet) onWalletUpdate(res.wallet);
+        if (res.ok) {
+          setCashoutDest('');
+          setWalletMsg({ ok: true, text: `Withdrew ${res.amountCkb} CKB`, url: res.explorerUrl });
+        } else {
+          setWalletMsg({ ok: false, text: res.error || 'Cashout failed' });
+        }
+      },
+      'Cashout failed',
+    );
   };
 
   const handleDeploy = () => {
@@ -366,7 +368,7 @@ export function Lobby({
                   setWalletTab('cashout');
                   setWalletMsg(null);
                 }}
-                title="To prevent pool drain, airdrops are disabled after your first cashout. Fund externally via Fiber or CKB L1 to keep playing."
+                title={CASHOUT_NOTE}
               >
                 CASH OUT
               </button>
@@ -478,34 +480,42 @@ export function Lobby({
                 ) : (
                   <div className="ks-wallet-section">
                     <div className="ks-wallet-l1-head">
-                      <span>SEND CKB TO THIS TESTNET ADDRESS</span>
+                      <span>YOUR UNIQUE CKB DEPOSIT ADDRESS</span>
                       {wallet?.depositAddress && (
-                        <button
-                          type="button"
-                          className="ks-copy-btn"
-                          onClick={() => copyText('addr', wallet.depositAddress)}
-                        >
-                          {copiedKey === 'addr' ? 'COPIED' : 'COPY ADDR'}
-                        </button>
+                        <span className={copiedKey === 'addr' ? 'ks-net-pos' : ''}>
+                          {copiedKey === 'addr' ? 'COPIED' : 'CLICK TO COPY'}
+                        </span>
                       )}
                     </div>
-                    <div className="ks-wallet-addr">
-                      {wallet?.depositAddress || 'Deposit address unavailable — check Fiber node / CKB_DEPOSIT_ADDRESS'}
-                    </div>
-                    <input
-                      className="ks-wallet-field"
-                      value={txHash}
-                      onChange={(e) => setTxHash(e.target.value)}
-                      placeholder="Paste confirmed TX hash (0x...)"
-                    />
-                    <button
-                      type="button"
-                      className="ks-btn ks-btn--stake ks-wallet-full"
-                      disabled={claimingTx || !txHash.trim() || !wallet?.depositAddress}
-                      onClick={handleClaimTx}
-                    >
-                      {claimingTx ? 'VERIFYING...' : 'CLAIM CKB DEPOSIT'}
-                    </button>
+                    {wallet?.depositAddress ? (
+                      <>
+                        <button
+                          type="button"
+                          className="ks-wallet-addr ks-wallet-addr--btn"
+                          onClick={() => copyText('addr', wallet.depositAddress)}
+                          title="Click to copy address"
+                        >
+                          {wallet.depositAddress}
+                        </button>
+                        <button
+                          type="button"
+                          className="ks-btn ks-btn--stake ks-wallet-full"
+                          disabled={claimingTx}
+                          onClick={handleCheckL1Deposit}
+                        >
+                          {claimingTx ? 'CHECKING...' : 'CHECK DEPOSIT'}
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        className="ks-btn ks-btn--stake ks-wallet-full"
+                        disabled={reloadingAddr}
+                        onClick={handleReloadAddress}
+                      >
+                        {reloadingAddr ? 'LOADING...' : 'RELOAD ADDRESS'}
+                      </button>
+                    )}
                   </div>
                 )}
               </div>
@@ -515,7 +525,7 @@ export function Lobby({
                   className="ks-wallet-field"
                   value={cashoutDest}
                   onChange={(e) => setCashoutDest(e.target.value)}
-                  placeholder="Fiber invoice (fibt...) or pubkey (02/03...)"
+                  placeholder="Fiber invoice, pubkey, or ckt1... address"
                 />
                 <div className="ks-wallet-claim-row">
                   <input
@@ -540,7 +550,7 @@ export function Lobby({
                   className="ks-btn ks-btn--stake ks-wallet-full"
                   disabled={cashingOut || !canCashout}
                   onClick={handleCashOut}
-                  title="To prevent pool drain, airdrops are disabled after your first cashout. Fund externally via Fiber or CKB L1 to keep playing."
+                  title={CASHOUT_NOTE}
                 >
                   {cashingOut ? 'SENDING...' : 'WITHDRAW CKB'}
                 </button>
