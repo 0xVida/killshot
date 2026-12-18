@@ -808,11 +808,24 @@ export class ArenaEngine {
   }
 
   public requestLock() {
-    this.canvas.requestPointerLock();
+    if (!this.canvas.requestPointerLock) {
+      this.enableTouchPlay();
+      return;
+    }
+    try {
+      const maybe = this.canvas.requestPointerLock() as unknown as Promise<void> | undefined;
+      maybe?.catch?.(() => {});
+    } catch {
+      this.enableTouchPlay();
+    }
   }
 
   public enableTouchPlay() {
     this.locked = true;
+    try {
+      (screen.orientation as { lock?: (mode: string) => Promise<void> })?.lock?.('landscape')?.catch?.(() => {});
+    } catch {
+    }
     this.callbacks.onPointerLockChange(true);
   }
 

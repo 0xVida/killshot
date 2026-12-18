@@ -322,6 +322,26 @@ export default function App() {
 
   return (
     <div className="arena-root">
+      <div className="ks-rotate-gate" aria-hidden="true">
+        <div className="ks-loading-grid" aria-hidden="true" />
+        <div className="ks-loading-lockup">
+          <span className="ks-loading-tag">GHOST TOWN · SECTOR 04</span>
+          <h1 className="ks-loading-brand">KILLSHOT</h1>
+        </div>
+        <div className="ks-rotate-body">
+          <svg viewBox="0 0 64 64" width="46" height="46" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+            <rect x="20" y="10" width="24" height="44" rx="4" />
+            <circle cx="32" cy="46" r="1.5" fill="currentColor" />
+            <path d="M49 20a20 20 0 0 1 0 24" />
+            <polyline points="50 15 49 21 55 20" />
+          </svg>
+          <div className="ks-rotate-title">ROTATE TO LANDSCAPE</div>
+          <div className="ks-rotate-sub">Turn your phone sideways to play</div>
+        </div>
+        <div className="ks-rotate-tip">
+          ADD TO HOME SCREEN FOR FULLSCREEN PLAY
+        </div>
+      </div>
       <div ref={mountRef} className="arena-canvas" />
 
       {arenaLoading && (

@@ -297,7 +297,22 @@ export function Hud({
       {!locked && !matchResult && !me?.knockedOut && (
         <div
           className="interactive lock-backdrop"
-          onClick={onRequestLock}
+          role="button"
+          tabIndex={0}
+          onClick={(e) => {
+            if ((e.target as HTMLElement).closest('button')) return;
+            onRequestLock();
+          }}
+          onPointerUp={(e) => {
+            if (e.pointerType !== 'mouse' && !(e.target as HTMLElement).closest('button')) {
+              onRequestLock();
+            }
+          }}
+          onTouchEnd={(e) => {
+            if ((e.target as HTMLElement).closest('button')) return;
+            e.preventDefault();
+            onRequestLock();
+          }}
         >
           <div className="ks-modal lock-card">
             <div className="ks-modal-tag">
@@ -321,6 +336,8 @@ export function Hud({
             <button
               type="button"
               className="ks-copy-btn"
+              onPointerUp={(e) => e.stopPropagation()}
+              onTouchEnd={(e) => e.stopPropagation()}
               onClick={(e) => {
                 e.stopPropagation();
                 onReturnToLobby();
