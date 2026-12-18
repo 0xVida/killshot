@@ -1,10 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BriefingIntro } from './components/BriefingIntro';
-import { CharacterShowroom } from './components/CharacterShowroom';
-import { EnvironmentShowcase } from './components/EnvironmentShowcase';
 import { Hud } from './components/Hud';
 import { Lobby } from './components/Lobby';
-import { NewPacksShowcase } from './components/NewPacksShowcase';
 import { ArenaEngine } from './game/ArenaEngine';
 import { soundFX } from './game/sound';
 import { fetchHealth, fetchWallet } from './services/api';
@@ -21,16 +18,6 @@ import type {
 } from './shared/types';
 
 export default function App() {
-  if (window.location.search.includes('showroom')) {
-    return <CharacterShowroom />;
-  }
-  if (window.location.search.includes('newpacks')) {
-    return <NewPacksShowcase />;
-  }
-  if (window.location.search.includes('showcase')) {
-    return <EnvironmentShowcase />;
-  }
-
   const mountRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<ArenaEngine | null>(null);
   const wsRef = useRef<WebSocket | null>(null);

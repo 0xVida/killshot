@@ -2816,6 +2816,34 @@ body {
 .ks-wallet-field:focus {
   border-color: rgba(255, 255, 255, 0.45);
 }
+.ks-wallet-amt-input {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+.ks-wallet-amt-input::-webkit-outer-spin-button,
+.ks-wallet-amt-input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+.ks-wallet-max-btn {
+  flex-shrink: 0;
+  height: 34px;
+  padding: 0 12px;
+  background: rgba(248, 250, 252, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 4px;
+  color: #f8fafc;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+.ks-wallet-max-btn:hover {
+  background: rgba(248, 250, 252, 0.2);
+  border-color: rgba(255, 255, 255, 0.42);
+}
 .ks-wallet-l1 {
   display: flex;
   flex-direction: column;

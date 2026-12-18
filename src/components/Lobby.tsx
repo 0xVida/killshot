@@ -301,7 +301,7 @@ export function Lobby({
             )}
             <div className="ks-mode-copy">
               <span className="ks-mode-title">STAKED {stakeCkb} CKB</span>
-              <span className="ks-mode-sub">+5 CKB/KILL · WINNER POT</span>
+              <span className="ks-mode-sub">+5 CKB/KILL · -5 CKB/DEATH</span>
             </div>
             <span className="ks-mode-hex">{stakeCkb}C</span>
           </button>
@@ -529,8 +529,9 @@ export function Lobby({
                 />
                 <div className="ks-wallet-claim-row">
                   <input
-                    className="ks-wallet-field"
+                    className="ks-wallet-field ks-wallet-amt-input"
                     type="number"
+                    inputMode="decimal"
                     min={1}
                     max={Math.max(1, balanceCkb)}
                     value={cashoutAmt}
@@ -539,7 +540,7 @@ export function Lobby({
                   />
                   <button
                     type="button"
-                    className="ks-copy-btn"
+                    className="ks-wallet-max-btn"
                     onClick={() => setCashoutAmt(String(balanceCkb))}
                   >
                     MAX

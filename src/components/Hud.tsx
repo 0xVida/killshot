@@ -120,9 +120,11 @@ export function Hud({
             {mins}:{secs}
           </span>
           <span className="match-pot">
-            POT: {snapshot?.potCkb ?? 0} CKB
+            {snapshot?.mode === 'staked' ? `STAKE: ${me?.stakeRemaining ?? 0} CKB` : 'PRACTICE'}
           </span>
-          <span className="match-bounty">+{me?.bountyCkb ?? 0} CKB</span>
+          {snapshot?.mode === 'staked' && (
+            <span className="match-bounty">+{me?.bountyCkb ?? 0} CKB</span>
+          )}
         </div>
         {latestBounty && (
           <div key={latestBounty.id} className={`ks-fiber-chip ${latestBounty.error ? 'is-err' : 'is-ok'}`}>
@@ -317,7 +319,7 @@ export function Hud({
         >
           <div className="ks-modal lock-card">
             <div className="ks-modal-tag">
-              {snapshot?.mode === 'staked' ? 'STAKED ARENA' : 'FREE FOR ALL'} · {snapshot?.potCkb ?? 0} CKB POT
+              {snapshot?.mode === 'staked' ? `STAKED ARENA · ${me?.stakeRemaining ?? 0} CKB LEFT` : 'FREE PRACTICE'}
             </div>
             <svg viewBox="0 0 40 40" width="38" height="38" aria-hidden="true">
               <circle cx="20" cy="20" r="14" fill="none" stroke="#10b981" strokeWidth="1.5" strokeDasharray="6 4" />
