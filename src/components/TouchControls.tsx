@@ -68,7 +68,6 @@ export const TouchControls = memo(function TouchControls({
 
   return (
     <>
-      {/* Full-screen touch look zone behind controls (supports simultaneous multi-touch with left joystick) */}
       <div
         className="touch-look-zone"
         onTouchStart={(e) => {
@@ -108,8 +107,6 @@ export const TouchControls = memo(function TouchControls({
           lookTouch.current = null;
         }}
       />
-
-      {/* Left Virtual Movement Joystick */}
       <div
         ref={joyRef}
         className="touch-joystick"
@@ -162,8 +159,6 @@ export const TouchControls = memo(function TouchControls({
         <div className="touch-sprint-chevron">▲</div>
         <div ref={knobRef} className="touch-joystick-knob" />
       </div>
-
-      {/* Right Ergonomic Arc Action Buttons */}
       <div className="touch-arc" onContextMenu={(e) => e.preventDefault()}>
         <button
           type="button"
@@ -188,8 +183,6 @@ export const TouchControls = memo(function TouchControls({
             <circle cx="16" cy="16" r="1.8" fill="currentColor" />
           </svg>
         </button>
-
-        {/* Primary Big Shoot Button (with drag-to-aim) */}
         <button
           type="button"
           aria-label="Shoot"

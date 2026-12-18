@@ -2690,7 +2690,7 @@ export class ArenaEngine {
         placeProp(winRoundC, 'dt_lean_window', -12.6, 0, 19.2, 1.4, 1.6, 0.25, Math.PI / 2, -0.18, winFrameMat);
       }
 
-      // Interior & porch furnishing for the 1-story gable house at (-27, 0, 0) — clear of wine barrels at (-28.8, ±2.0)
+      // Interior & porch furnishing for the 1-story gable house at (-27, 0, 0) - clear of wine barrels at (-28.8, ±2.0)
       if (carpet1C) placeProp(carpet1C, 'dt_gab_rug', -26.8, 0.02, 0.0, 2.6, 0.05, 2.2, 0);
       if (tableC) placeProp(tableC, 'dt_gab_table', -25.6, 0.02, 2.1, 1.3, 0.8, 0.9, 0, 0, undefined, false, true);
       if (stoolC) this.registerMovable(placeProp(stoolC, 'dt_gab_stool', -26.5, 0.02, 2.1, 0.55, 0.68, 0.55, 0.3, 0, oldStoolMat), 0.02, 0);
@@ -3440,7 +3440,7 @@ export class ArenaEngine {
     rim.material = rimMat;
     this.registerMovable(rim, 0, 0.12);
 
-    // Big, obvious compiled-together 3D grass clumps (not everywhere — 3 thick patches using bermuda/grass1/grass2/plant_green)
+    // Big, obvious compiled-together 3D grass clumps (not everywhere - 3 thick patches using bermuda/grass1/grass2/plant_green)
     const grassMats = [
       this.makeAlphaKeyTexMat('dtBermudaMat', 'props/bermuda.png', false),
       this.makeAlphaKeyTexMat('dtGrass1Mat', 'props/grass1.jpg', true),

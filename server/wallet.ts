@@ -430,7 +430,7 @@ export function requestUserAirdrop(walletId: string, targetCkb = 50) {
   if (wallet.balanceCkb >= targetCkb) {
     return {
       ok: false,
-      error: `Balance is ${wallet.balanceCkb} CKB — airdrop is only available when below ${targetCkb} CKB.`,
+      error: `Balance is ${wallet.balanceCkb} CKB, airdrop is only available when below ${targetCkb} CKB.`,
       wallet,
     };
   }
@@ -700,7 +700,7 @@ export async function verifyL1TxDeposit(walletId: string, txHashInput: string) {
     }
     const txStatus = data.result?.tx_status?.status;
     if (txStatus !== 'committed') {
-      return { ok: false, error: `transaction status is "${txStatus || 'unknown'}" — wait for confirmation` };
+      return { ok: false, error: `transaction status is "${txStatus || 'unknown'}", wait for confirmation` };
     }
 
     const outputs = data.result?.transaction?.outputs || [];

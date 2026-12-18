@@ -889,10 +889,6 @@ body,
   color: #34d399;
 }
 
-
-/* ==========================================================================
-   KILLSHOT TACTICAL FPS UI SYSTEM (ANTI-AI CHAMFERED HARDWARE THEME)
-   ========================================================================== */
 :root {
   --font-display: 'Barlow Condensed', 'Arial Narrow', sans-serif;
   --font-sans: 'IBM Plex Sans', system-ui, sans-serif;
@@ -1348,9 +1344,6 @@ body {
   cursor: pointer;
 }
 
-/* ==========================================================================
-   COD MOBILE-STYLE BRIEFING INTRO OVERLAY
-   ========================================================================== */
 .ks-briefing {
   position: fixed;
   inset: 0;
@@ -1497,9 +1490,6 @@ body {
   color: #0d0f12;
 }
 
-/* ==========================================================================
-   UPGRADED IN-GAME MODALS, SCOREBOARD, ELIMINATED & BOUNTY STREAM
-   ========================================================================== */
 .ks-modal {
   background: rgba(16, 19, 24, 0.76);
   border: 1px solid rgba(255, 255, 255, 0.14);
@@ -1826,7 +1816,6 @@ body {
   .ks-podium { grid-template-columns: 1fr; }
 }
 
-
 /* Minimal Floating Lobby Layout (lets 3D Ghost Town flyover breathe) */
 .ks-lobby--minimal {
   display: block;
@@ -1911,7 +1900,6 @@ body {
   .ks-min-brand .ks-brand-title { font-size: 34px; }
   .ks-min-status { top: auto; bottom: calc(205px + env(safe-area-inset-bottom, 0px)); right: auto; left: 22px; }
 }
-
 
 /* CoD Mobile-Style Mid-Left Kill Feed, Integrated Fiber Chip, Kill Medal & Crouch/Reload Bar */
 .ks-top-center {
@@ -2063,10 +2051,6 @@ body {
   .ks-hud-right { right: 50%; transform: translateX(50%); bottom: calc(186px + env(safe-area-inset-bottom, 0px)); }
 }
 
-
-/* ==========================================================================
-   BESPOKE ART DIRECTION: SMOKED STEEL & BONE EDITORIAL (NO YELLOW TOP BARS)
-   ========================================================================== */
 :root {
   --accent-sand: #94a3b8;
   --bone-solid: #f8fafc;
@@ -2168,7 +2152,6 @@ body {
   background: rgba(242, 239, 233, 0.06);
 }
 
-
 /* AR Zoom / Holo Red-Dot ADS Overlay */
 .ks-ar-ads {
   position: fixed;
@@ -2189,9 +2172,6 @@ body {
   box-shadow: 0 0 8px rgba(255, 59, 59, 0.95), 0 0 2px #ffffff;
 }
 
-/* ==========================================================================
-   1. FULL-BLEED EDGE-TO-EDGE CODM LOADING SPLASH
-   ========================================================================== */
 .ks-loading {
   position: fixed;
   inset: 0;
@@ -2307,9 +2287,6 @@ body {
   border-radius: 999px;
 }
 
-/* ==========================================================================
-   2. CODM PERIPHERY LOBBY (CENTER 50%+ OPEN FOR 3D HERO OPERATOR)
-   ========================================================================== */
 .ks-lobby--codm {
   display: block;
   padding: 0;
@@ -3039,9 +3016,6 @@ body {
   }
 }
 
-/* ==========================================================================
-   3. CODM BLUEPRINT & ROSTER BRIEFING
-   ========================================================================== */
 .ks-briefing--codm {
   display: flex;
   flex-direction: column;
@@ -3296,7 +3270,6 @@ body {
     letter-spacing: 0.08em;
   }
 }
-
 
 .ks-postmatch-actions {
   display: grid;

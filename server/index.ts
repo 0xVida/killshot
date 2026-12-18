@@ -4,7 +4,6 @@ import path from 'node:path';
 try {
   process.loadEnvFile();
 } catch {
-  // no .env file present
 }
 import cors from 'cors';
 import express from 'express';
@@ -131,7 +130,6 @@ wss.on('connection', (ws) => {
         room.handleMessage(playerId, msg);
       }
     } catch {
-      // ignore malformed ws frame
     }
   });
 

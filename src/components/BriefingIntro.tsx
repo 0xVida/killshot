@@ -96,8 +96,6 @@ export function BriefingIntro({
   return (
     <div className="ks-briefing ks-briefing--codm">
       <div className="ks-brief-grid-bg" aria-hidden="true" />
-
-      {/* Top Status Strip */}
       <div className="ks-brief-topbar">
         <div className="ks-brief-mission-pill">
           <span className="ks-brief-pill-tag">GHOST TOWN · SECTOR 04</span>
@@ -110,8 +108,6 @@ export function BriefingIntro({
           <span>{fiberConnected ? 'FIBER LIVE' : 'FIBER OFFLINE'}</span>
         </div>
       </div>
-
-      {/* Center Stage: Left Roster | Glowing Blueprint | Right Roster */}
       <div className="ks-brief-stage">
         <div className="ks-roster-col ks-roster-col--left">
           {leftRoster.map((slot) => (
@@ -143,7 +139,6 @@ export function BriefingIntro({
                   </feMerge>
                 </filter>
               </defs>
-              {/* Subtle blueprint grid lines */}
               <g stroke="rgba(148, 197, 255, 0.14)" strokeWidth="0.35">
                 <line x1="25" y1="0" x2="25" y2="100" />
                 <line x1="50" y1="0" x2="50" y2="100" />
@@ -165,7 +160,6 @@ export function BriefingIntro({
                   filter="url(#ksGlow)"
                 />
               ))}
-              {/* Central objective marker */}
               <circle cx="50" cy="50" r="4.2" fill="none" stroke="#10b981" strokeWidth="0.7" />
               <circle cx="50" cy="50" r="1.4" fill="#10b981" />
             </svg>
@@ -194,8 +188,6 @@ export function BriefingIntro({
           ))}
         </div>
       </div>
-
-      {/* Bottom Edge Progress & Skip CTA */}
       <div className="ks-brief-bottom">
         <div className="ks-brief-bottom-row">
           <span className="ks-brief-loading-label">DEPLOYING SQUAD TO SECTOR 04...</span>

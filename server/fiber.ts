@@ -40,7 +40,6 @@ export async function getActiveChannelExplorerUrl(): Promise<string | undefined>
       return `${getExplorerBase()}/transaction/${outpoint.slice(0, 66)}`;
     }
   } catch {
-    // node offline or no channels open
   }
   return undefined;
 }

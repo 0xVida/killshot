@@ -109,11 +109,7 @@ export function Hud({
   return (
     <div className="hud-overlay">
       {damageFlash && <div className="damage-vignette" />}
-
-      {/* Top Left Minimap */}
       {snapshot && <Minimap players={snapshot.players} localId={localId} />}
-
-      {/* Top Center Match Bar + Integrated Latest Fiber Settlement Chip */}
       <div className="ks-top-center">
         <div className="match-bar">
           <span className="match-timer">
@@ -144,8 +140,6 @@ export function Hud({
           </div>
         )}
       </div>
-
-      {/* CoD Mobile-style Mid-Left Compact Kill Feed */}
       <div className="ks-killfeed">
         {killFeed.slice(0, 4).map((k) => {
           const isMine = k.killerId === localId;
@@ -166,8 +160,6 @@ export function Hud({
           );
         })}
       </div>
-
-      {/* Center Reticle & CoD-Style Kill Medal Pop */}
       {locked && (me ? me.alive : true) && !sniperScope && (
         <div className={`crosshair ${crouched ? 'is-crouched' : ''}`}>
           <span className="ch-tick ch-t" />
@@ -216,8 +208,6 @@ export function Hud({
           <div className="ks-medal-label">{killBanner}</div>
         </div>
       )}
-
-      {/* Bottom Left Health & K/D */}
       <div className="hud-panel hud-health">
         <div className="hud-meta">
           HP {hp} / {maxHp} · K/D {me?.kills ?? 0}/{me?.deaths ?? 0} · STREAK {me?.streak ?? 0}
@@ -226,8 +216,6 @@ export function Hud({
           <div className={`hp-fill ${hp <= 35 ? 'low' : ''}`} style={{ width: `${hp}%` }} />
         </div>
       </div>
-
-      {/* Bottom Right Weapon, Ammo & In-Game Aim / Crouch / Reload Controls */}
       <div className="ks-hud-right">
         {!isTouch && (
           <div className="ks-hud-actions interactive">
@@ -266,8 +254,6 @@ export function Hud({
           </div>
         </div>
       </div>
-
-      {/* Touchscreen Controls */}
       {isTouch && locked && !matchResult && (
         <TouchControls
           weapon={ammoState.weapon}
@@ -283,8 +269,6 @@ export function Hud({
           onSlide={onTouchSlide}
         />
       )}
-
-      {/* Tactical Eliminated & Respawn Countdown Strip */}
       {me && !me.alive && !matchResult && (
         <div className="eliminated-overlay">
           <div className="ks-elim-banner">
@@ -310,8 +294,6 @@ export function Hud({
           </div>
         </div>
       )}
-
-      {/* Pause / Tap-to-Deploy Tactical Overlay */}
       {!locked && !matchResult && !me?.knockedOut && (
         <div
           className="interactive lock-backdrop"
@@ -349,8 +331,6 @@ export function Hud({
           </div>
         </div>
       )}
-
-      {/* Tactical Scoreboard */}
       {showBoard && snapshot && (
         <div className="modal-backdrop">
           <div className="ks-modal scoreboard-card">
@@ -385,7 +365,7 @@ export function Hud({
                       {p.kills} / {p.deaths}
                     </td>
                     <td className="ks-hide-sm">{(p.kills / Math.max(1, p.deaths)).toFixed(2)}</td>
-                    <td className="ks-hide-sm">{p.streak >= 2 ? `${p.streak}x` : '—'}</td>
+                    <td className="ks-hide-sm">{p.streak >= 2 ? `${p.streak}x` : '-'}</td>
                     <td className="bounty-cell">+{p.bountyCkb}</td>
                   </tr>
                 ))}
@@ -394,8 +374,6 @@ export function Hud({
           </div>
         </div>
       )}
-
-      {/* CoD Mobile-style Match Complete Placement & Fiber Settlement Screen */}
       {matchResult && (
         <div className="interactive modal-backdrop ks-postmatch-backdrop">
           <div className="ks-modal payout-card">
